@@ -11,5 +11,5 @@
    批次 1 起，样式真源已挪到 app/assets/css/（新 Nuxt 应用的同一条链路）。
    旧 React 应用从这里指向那份文件，样式依旧只有一个真源；
    批次 7 删除整个 src/ 后本文件也一并消失。 */
-@import '../../app/assets/css/tokens.css';
-@import '../../app/assets/css/base.css';
+@import '../app/assets/css/tokens.css';
+@import '../app/assets/css/base.css';
