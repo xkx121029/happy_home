@@ -4,6 +4,43 @@ import pluginVue from 'eslint-plugin-vue'
 import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
 
+/**
+ * Nuxt / Vue 的自动导入 API。
+ *
+ * 这些标识符在源码里没有 import，是 Nitro / Vite 在构建期注入的。不登记的话
+ * `no-undef` 会把每一个 useHead / ref 都报成错误 —— 而直接关掉 no-undef 又
+ * 会让真正的拼写错误（fooBar() 这种）一起溜过去，所以选择显式登记。
+ * 用到表里没有的 Nuxt API 时，把名字补在这里，不要改规则。
+ */
+const NUXT_GLOBALS = Object.fromEntries(
+  [
+    // 路由与页面
+    'definePageMeta', 'defineNuxtRouteMiddleware', 'addRouteMiddleware', 'navigateTo',
+    'abortNavigation', 'useRoute', 'useRouter', 'useLink',
+    // 头部与 SEO
+    'useHead', 'useHeadSafe', 'useSeoMeta', 'useServerSeoMeta', 'useServerHead',
+    // 配置与运行时
+    'defineNuxtConfig', 'defineNuxtPlugin', 'defineNuxtComponent', 'useRuntimeConfig',
+    'useAppConfig', 'useNuxtApp', 'useState', 'useCookie', 'useRequestHeaders',
+    'useRequestURL', 'useRequestEvent', 'usePreviewMode',
+    // 数据获取与错误
+    'useAsyncData', 'useLazyAsyncData', 'useFetch', 'useLazyFetch', '$fetch',
+    'refreshNuxtData', 'clearNuxtData', 'callOnce', 'createError', 'showError',
+    'clearError', 'setResponseStatus', 'useError', 'useLoadingIndicator',
+    // Vue 组合式 API 与生命周期
+    'ref', 'shallowRef', 'computed', 'reactive', 'readonly', 'watch', 'watchEffect',
+    'watchPostEffect', 'watchSyncEffect', 'toRef', 'toRefs', 'toValue', 'unref',
+    'isRef', 'nextTick', 'provide', 'inject', 'h', 'getCurrentInstance', 'useId',
+    'onMounted', 'onBeforeMount', 'onUnmounted', 'onBeforeUnmount', 'onUpdated',
+    'onBeforeUpdate', 'onActivated', 'onDeactivated', 'onErrorCaptured', 'onPrehydrate',
+    // SFC 编译宏
+    'defineProps', 'defineEmits', 'defineExpose', 'defineModel', 'defineSlots',
+    'withDefaults', 'useSlots', 'useAttrs',
+    // Pinia
+    'defineStore', 'storeToRefs', 'acceptHMRUpdate',
+  ].map((name) => [name, 'readonly'])
+)
+
 // 说明：原配置对所有 **/*.{js,jsx} 统一套用了 globals.browser，
 // 但 backend/ 是 CommonJS 的 Node 代码，于是 require / module / process 全部被
 // 报成 no-undef（38 条里的大多数）。这里按运行环境拆成三块。
@@ -29,7 +66,7 @@ export default [
     files: ['app/**/*.{js,vue}'],
     languageOptions: {
       ecmaVersion: 'latest',
-      globals: { ...globals.browser, ...globals.node },
+      globals: { ...globals.browser, ...globals.node, ...NUXT_GLOBALS },
       parserOptions: {
         ecmaVersion: 'latest',
         sourceType: 'module',
