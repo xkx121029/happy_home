@@ -67,6 +67,13 @@ routeRules: {
 
 在 `feat/nuxt` 分支开工，`main` 上始终只有一套可运行栈。每批把 `src/` 对应文件 `git mv` 进 `app/` 后翻译，搬空的目录即删，不保留副本。批次 7 一次性删 `src/`、`index.html`、`vite.config.js` 与 React 依赖。双栈窗口只存在于该分支生命周期内，不在 `main` 长期并存。
 
+**兼容层（批次 1 起）**：被搬走的模块在 `src/` 原位置留一个只做 `export *` 转发的一行文件，让旧 React 应用在整个迁移窗口内照旧可构建、可灰度发布（`npm run build` 仍然产出 dist）。这不是「两份实现」——真源只有 `app/` 一份，转发层里没有任何逻辑，批次 7 随 `src/` 一起删除。样式同理：`src/index.css` 直接 `@import` 到 `app/assets/css/`。之所以要保这一层，是因为灰度分流阶段（批次 2~6，`/admin`、`/login` 走旧 dist）需要一个能随时重建的旧前端。
+
+**批次 1 的两处偏离（已确认要做的事没变，只是位置调整）**：
+
+- `config/settings.js` **推迟到批次 4**：它 import 了 `lucide-react` 的图标组件，本身不是框架无关代码 —— 图标要用哪种约定（名字字符串还是 `lucide-vue-next` 组件）属于设置页自己的决定，放在批次 4 与该页一起定，避免现在凭空发明一套映射再改一遍。
+- `lib/env.js` 暂时保留 `import.meta.env` 读法：它是 `lib/http.js` 的依赖，而 http.js 在批次 2 才改 `$fetch` + `useRuntimeConfig()`；现在就改成 runtimeConfig 会让旧构建读到 `undefined`。批次 2 数据层改完之后这个文件就没有消费者了。
+
 批次 2 至 6 期间按路径分流灰度（`/admin`、`/login` → 旧 dist；公开页 → Nitro），批次 7 整站切换。迁移窗口内冻结非必要功能改动，hotfix 在 `main` 打后 rebase。
 
 ## 批次拆分
@@ -76,7 +83,7 @@ routeRules: {
 | 批 | 目标 | 范围 | 验证 |
 |---|---|---|---|
 | **0** | 骨架 | `nuxt.config.ts`、routeRules、`app.vue`、两套 layout、`/api` 代理 | `dev` 起得来；`nuxt build` 后 `.output/server/index.mjs` 可启动 |
-| **1** | 框架无关层平移 | `lib/`、`utils/permissions.js`、`config/settings.js`、`services/api.js` 路径声明、`theme/`、`plugins/slots.js`、`styles/` | node 侧断言纯函数：调色对比度推导、permissions、`sanitizeCss`、`diff` |
+| **1** | 框架无关层平移 ✅ | `lib/`、`utils/permissions.js`、`services/api.js`、`theme/`、`plugins/slots.js`、`styles/`（`config/settings.js` 见下方说明，挪到批次 4） | node 侧断言纯函数：调色对比度推导、permissions、`sanitizeCss`、`diff` |
 | **2** | 前台 4 页 SSR | `PublicLayout/Header/Footer`、`SidebarWidgets` 及 6 种部件、正文与评论渲染、`useSeoMeta`、isomorphic 净化 | `curl` 首屏 HTML 断言：菜单链接、`<title>`、og、JSON-LD、正文非空。**此批后可灰度上线** |
 | **3** | 认证 + 后台外壳 | Login/Forgot/Unauthorized/404、`AdminLayout` 及全局组件（Notification/Modal/ErrorBoundary 等价物）、auth store、middleware 替代 `guards.jsx` | 登录、401 跳转、角色限制（`RequireRole` 等价物） |
 | **4** | 设置与外观 | Dashboard、Analytics、Notifications、Help、Settings、Themes、SEO、CustomCSS、SocialShare | 换肤即时生效；自定义 CSS/JS 注入与首屏不闪 |
@@ -112,7 +119,7 @@ routeRules: {
 | 风险 | 对策 |
 |---|---|
 | **Hydration mismatch** | 主题走「SSR 注入变量 + 内联同步脚本」双轨，不比 `data-theme` 属性；所有 localStorage 派生 UI（tutorial、fontScale、focusMode、阅读进度、公告关闭）包 `<ClientOnly>`；Modal/Toast 的 Portal 改 `<Teleport to="body">` 并包 ClientOnly |
-| **DOMPurify 服务端化** | 白名单抽成 `shared/sanitize-policy.ts`；服务端用 `sanitize-html`（纯 JS 无 DOM，不引入 jsdom 体积），客户端继续 DOMPurify，共用同一份 ALLOWED_TAGS/ATTR/FORBID 常量避免漂移。`sanitizeCss` 是纯字符串替换，直接同构平移 |
+| **DOMPurify 服务端化** | **批次 1 已实测确认**：dompurify 3.4 在 Node 下 `sanitize` 是 `undefined`（`isSupported: false`），调用会抛 `TypeError`，import 本身不报错 —— 所以服务端一旦调用 `sanitizeHtml` 就会 500，必须在批次 2 处理。白名单抽成 `shared/sanitize-policy.ts`；服务端用 `sanitize-html`（纯 JS 无 DOM，不引入 jsdom 体积），客户端继续 DOMPurify，共用同一份 ALLOWED_TAGS/ATTR/FORBID 常量避免漂移。`sanitizeCss` 是纯字符串替换，直接同构平移 |
 | **富文本编辑器**（530 行，`document.execCommand` + `getSelection` + `Range` 命令式代码） | 后台本就 `ssr: false`，只保证不在顶层触碰 `window`。最大坑是受控 `innerHTML`——**绝不能用 `v-html` 绑定**，否则每次 patch 覆盖 DOM 会丢光标；改为 `ref` + `watch(外部值)` 单向写入，输入时不回写。本批只做框架翻译，不重写编辑能力 |
 | **净化后 HTML 与 `.rich-text` 样式** | 正文渲染组件不得用 `<style scoped>`（scoped 属性与 `v-html` 内部节点不匹配），样式留在 `base.css` 后代选择器并保留 `.rich-text` 类名（`table-of-contents` 插件的 `querySelector('.rich-text')` 依赖它）。批次 2 用同一篇文章做迁移前后视觉对照 |
 | **39 个插件回归，无测试兜底** | 建「插件回归卡片」（触发条件 / 可观察断言 / 易错点），每批抽 3 个确定性用例（TOC / LazyImages / ReadingProgress）；引入最小 Playwright 冒烟。注意 Vue 里 `onMounted` 早于父级异步内容渲染，命令式 `querySelector` 插件需 `nextTick` 或 `onUpdated` |
