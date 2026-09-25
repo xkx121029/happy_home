@@ -1,23 +1,6 @@
-/**
- * className 合并。全站有大量 `className={`base${cond ? 'a' : 'b'}`}` 的写法，
- * 拼错或多一个空格都会产生无效类名，这里统一处理。
- */
-export function cn(...args) {
-  const out = [];
-  for (const arg of args) {
-    if (!arg) continue;
-    if (typeof arg === 'string' || typeof arg === 'number') {
-      out.push(String(arg));
-    } else if (Array.isArray(arg)) {
-      const nested = cn(...arg);
-      if (nested) out.push(nested);
-    } else if (typeof arg === 'object') {
-      for (const [key, value] of Object.entries(arg)) {
-        if (value) out.push(key);
-      }
-    }
-  }
-  return out.join(' ');
-}
-
-export default cn;
+/* 迁移期兼容层。
+   真源已挪到 app/lib/cn.js（新 Nuxt 应用读取同一份实现），这里只做转发，
+   让旧 React 应用在迁移窗口内照旧可以构建、可以灰度发布。
+   不要在这个文件里写逻辑 —— 批次 7 删除整个 src/ 时它会一并消失。 */
+export * from '../../app/lib/cn.js';
+export { default } from '../../app/lib/cn.js';
