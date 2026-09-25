@@ -16,6 +16,39 @@ export default [
     ignores: ['dist', 'node_modules', 'backend/node_modules', 'backend/backups', '.nuxt', '.output', '.data'],
   },
 
+  // Nuxt 应用（批次 0 起逐步接管整站）。
+  //
+  // 只启用 pluginVue 的 essential 规则集，不用 recommended：后者包含大量
+  // 模板排版类规则（缩进、属性换行、单行元素是否换行），与手工排版的既有代码
+  // 会持续对撞，噪声会淹没真正的错误。essential 只保留正确性相关的规则。
+  //
+  // globals 同时给 browser 与 node：Nuxt 代码在同构环境里跑，服务端渲染阶段
+  // 也会求值同一份模块。
+  ...pluginVue.configs['flat/essential'],
+  {
+    files: ['app/**/*.{js,vue}'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      globals: { ...globals.browser, ...globals.node },
+      parserOptions: {
+        ecmaVersion: 'latest',
+        sourceType: 'module',
+      },
+    },
+    rules: {
+      ...js.configs.recommended.rules,
+      'no-unused-vars': ['error', {
+        varsIgnorePattern: '^[A-Z_]',
+        argsIgnorePattern: '^[A-Z_]',
+        caughtErrors: 'none',
+      }],
+      // 页面与布局的文件名是 Nuxt 的路由约定（pages/index.vue、
+      // layouts/public.vue），不能为了满足这条规则去改名。
+      'vue/multi-word-component-names': 'off',
+      'no-console': ['warn', { allow: ['error', 'warn'] }],
+    },
+  },
+
   // 前端源码：浏览器环境
   {
     files: ['src/**/*.{js,jsx}'],
