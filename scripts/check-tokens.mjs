@@ -148,36 +148,81 @@ function scanLiterals(src, start, end, out = []) {
 
 function extractClassNames(src) {
   const out = [];
-  const re = /className\s*=\s*/g;
+  // className 必须排在 class 前面：否则在 className="..." 上会先匹配到 class，
+  // 把剩下的 Name=" 当成值解析。
+  const re = /(?:className|v-bind:class|:class|class)\s*=\s*/g;
   let m;
   while ((m = re.exec(src))) {
     const before = src[m.index - 1];
     if (before && /[A-Za-z0-9_$.\-]/.test(before)) continue;
+    const line = src.slice(0, m.index).split('\n').length;
     const i = re.lastIndex;
     if (src[i] === '"' || src[i] === "'") {
       const end = findStringEnd(src, i);
       if (end === -1) continue;
-      out.push({ text: src.slice(i + 1, end), line: src.slice(0, m.index).split('\n').length });
+      pushValue(src.slice(i + 1, end), line, out);
       re.lastIndex = end + 1;
     } else if (src[i] === '{') {
       const end = findBalanced(src, i);
       if (end === -1) continue;
       const lits = [];
       scanLiterals(src, i + 1, end, lits);
-      for (const l of lits) {
-        out.push({ text: l, line: src.slice(0, m.index).split('\n').length });
-      }
+      for (const l of lits) out.push({ text: l, line });
       re.lastIndex = end + 1;
     }
   }
   return out;
 }
 
+/**
+ * 属性值入账。
+ *
+ * 原样收下整段值，再补一遍字符串字面量：Vue 的 :class 与 React 的
+ * className={...} 里放的都是 JS 表达式，`{'bg-gray-100': active}` 这种写法
+ * 只有连字面量一起抽才看得见；而普通的 `class="p-4"` 本身没有引号，
+ * 抽字面量会得到空数组，所以整段值也必须收。
+ */
+function pushValue(raw, line, out) {
+  out.push({ text: raw, line });
+  const lits = scanLiterals(raw, 0, raw.length);
+  for (const l of lits) {
+    if (l !== raw) out.push({ text: l, line });
+  }
+}
+
+/**
+ * v-html 只允许绑定「名字就写明已净化」的单个变量。
+ *
+ * 服务端渲染 + 客户端 hydration 的组件里直接塞 v-html 等于把 XSS 的可能性
+ * 交给每个调用点去回忆：必须先用 sanitizeHtml() 处理过再渲染。静态检查没法
+ * 追踪数据流，所以用命名约定兜住 —— 变量名以 sanitized / safe / clean / trusted
+ * 开头才算数，复杂表达式（函数调用、属性访问）一律拒绝。
+ */
+const VHTML_RE = /v-html\s*=\s*("|')([\s\S]*?)\1/g;
+const SANITIZED_NAME_RE = /^(sanitized|safe|clean|trusted)/i;
+const IDENTIFIER_RE = /^[A-Za-z_$][\w$]*$/;
+
+function checkVHtml(src, rel, problems) {
+  for (const m of src.matchAll(VHTML_RE)) {
+    const expr = m[2].trim();
+    const line = src.slice(0, m.index).split('\n').length;
+    if (!IDENTIFIER_RE.test(expr)) {
+      problems.push(
+        `${rel}:${line}  v-html 只能绑定单个变量，不能是表达式「${expr}」——先算出已净化的值再渲染`
+      );
+    } else if (!SANITIZED_NAME_RE.test(expr)) {
+      problems.push(
+        `${rel}:${line}  v-html 绑定的「${expr}」看起来没有净化过，请先经 app/lib/sanitize.js 的 sanitizeHtml()，并把变量命名为 sanitized* / safe* / trusted*`
+      );
+    }
+  }
+}
+
 function walk(dir, acc = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, e.name);
     if (e.isDirectory()) walk(full, acc);
-    else if (/\.(jsx|tsx|js|ts)$/.test(e.name)) acc.push(full);
+    else if (/\.(vue|jsx|tsx|js|ts)$/.test(e.name)) acc.push(full);
   }
   return acc;
 }
@@ -186,7 +231,11 @@ const problems = [];
 for (const file of walk(SRC)) {
   const rel = path.relative(process.cwd(), file).replace(/\\/g, '/');
   if (EXEMPT.has(rel)) continue;
-  for (const { text, line } of extractClassNames(fs.readFileSync(file, 'utf8'))) {
+  const source = fs.readFileSync(file, 'utf8');
+
+  checkVHtml(source, rel, problems);
+
+  for (const { text, line } of extractClassNames(source)) {
     for (const m of text.matchAll(new RegExp(PALETTE_RE.source, 'g'))) {
       problems.push(`${rel}:${line}  调色板类名「${m[1]}」`);
     }
@@ -197,10 +246,10 @@ for (const file of walk(SRC)) {
 }
 
 if (problems.length) {
-  console.error('发现硬编码颜色类名（请改用语义 token，见 src/styles/tokens.css）：\n');
+  console.error('发现硬编码颜色类名或未净化的 v-html（请改用语义 token，见 app/assets/css/tokens.css）：\n');
   for (const p of problems) console.error('  ' + p);
   console.error(`\n共 ${problems.length} 处。`);
   process.exit(1);
 }
 
-console.log('OK：src 内没有硬编码的调色板类名与 dark: 颜色变体。');
+console.log('OK：app 内没有硬编码的调色板类名 / dark: 颜色变体，v-html 也都绑定了已净化的变量。');
