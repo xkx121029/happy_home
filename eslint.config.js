@@ -7,7 +7,13 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 // 但 backend/ 是 CommonJS 的 Node 代码，于是 require / module / process 全部被
 // 报成 no-undef（38 条里的大多数）。这里按运行环境拆成三块。
 export default [
-  { ignores: ['dist', 'node_modules', 'backend/node_modules', 'backend/backups'] },
+  {
+    // .nuxt / .output / .data 是 Nuxt 的构建产物目录。flat config 不像
+    // eslintrc 那样自动忽略点开头的目录，不显式写进来就会去检查
+    // Nitro 打出来的 bundle（里面的 eslint-disable 注释引用了未安装的规则，
+    // 报出来的是「Definition for rule ... was not found」这种噪声错误）。
+    ignores: ['dist', 'node_modules', 'backend/node_modules', 'backend/backups', '.nuxt', '.output', '.data'],
+  },
 
   // 前端源码：浏览器环境
   {

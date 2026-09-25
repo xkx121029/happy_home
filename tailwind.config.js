@@ -14,7 +14,11 @@
 export default {
   content: [
     './index.html',
+    // 旧 React 应用：批次 7 收口时删除本行
     './src/**/*.{js,ts,jsx,tsx}',
+    // 新 Nuxt 应用。.vue 不在此列的话，Vue 模板里的类名会被 Tailwind 当成
+    // 「未被使用」整批摇掉 —— 表现是页面能渲染、样式全丢。
+    './app/**/*.{vue,js,ts}',
   ],
   // 从 class 改为属性选择器：作用域挂在 <html> 上，
   // Portal 到 body 的弹窗/提示也能正确跟随主题。

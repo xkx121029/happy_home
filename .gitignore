@@ -57,6 +57,10 @@ target/
 Pods/
 .next/
 .nuxt/
+# Nuxt 产物：.output 是 nuxt build 的 Nitro 服务端与静态资源，
+# .data 是 Nitro 本地存储（dev 与 build 都会写）。
+.output/
+.data/
 .vite/
 coverage/
 release/
@@ -160,6 +164,10 @@ target/
 Pods/
 .next/
 .nuxt/
+# Nuxt 产物：.output 是 nuxt build 的 Nitro 服务端与静态资源，
+# .data 是 Nitro 本地存储（dev 与 build 都会写）。
+.output/
+.data/
 .vite/
 coverage/
 release/

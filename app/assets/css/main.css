@@ -1,0 +1,13 @@
+/* 样式入口。
+   @import 必须出现在所有语句之前（CSS 规范要求），否则会被直接忽略。
+
+   三条 @tailwind 指令刻意放在 base.css 里，不放在本文件：
+   @layer 块与对应的 @tailwind 指令必须在同一个文件内，否则 Tailwind 会抛
+   「@layer base is used but no matching @tailwind base directive is present」。
+
+   批次 0 ~ 批次 6 期间这里指向遗留目录 src/styles/*，保证迁移窗口内样式
+   只有一个真源（旧 React 应用与新 Nuxt 应用读到的是同一份文件）。
+   批次 7 收口时把两个文件移到同级目录，再把这四行改成 './tokens.css' 与
+   './base.css' 即可。 */
+@import '../../../src/styles/tokens.css';
+@import '../../../src/styles/base.css';

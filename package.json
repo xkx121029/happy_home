@@ -6,14 +6,20 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "dev:nuxt": "nuxt dev",
+    "build:nuxt": "nuxt build",
+    "preview:nuxt": "nuxt preview",
     "lint": "eslint . && node scripts/check-tokens.mjs",
     "check:tokens": "node scripts/check-tokens.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@pinia/nuxt": "^1.0.2",
     "autoprefixer": "^10.5.0",
     "dompurify": "^3.4.15",
     "lucide-react": "^1.16.0",
+    "nuxt": "^3.21.11",
+    "pinia": "^4.0.3",
     "postcss": "^8.5.15",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
