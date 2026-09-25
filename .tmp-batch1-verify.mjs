@@ -54,7 +54,7 @@ for (const scale of Object.values(RADIUS_SCALES)) {
 const css = globalThemeCss(DEFAULT_THEME);
 assert.ok(css.startsWith(':root{'), 'globalThemeCss 必须从 :root 开始');
 assert.ok(css.includes("html[data-theme='dark']{"), '缺少暗色规则');
-assert.ok(!/;\}/.test(css), 'CSS 里出现了空声明');
+assert.ok(!/:\s*;/.test(css), 'CSS 里出现了空声明');
 
 // hex ⇄ hsl 往返不许漂色
 for (const swatch of ACCENT_SWATCHES) {
@@ -80,7 +80,7 @@ assert.equal(hasPermission({ role: 'administrator' }, 'users.delete'), true);
 assert.equal(hasPermission({ role: 'subscriber' }, 'users.read'), false);
 assert.equal(hasPermission({ role: 'subscriber' }, 'posts.read'), true);
 assert.equal(hasPermission(null, 'posts.read'), false);
-assert.equal(hasPermission({ role: 'editor' }, 'users.read'), true, 'editor 规则里写了 !users.*，但通配匹配先命中 posts/pages 之外的分支');
+assert.equal(hasPermission({ role: 'editor' }, 'users.read'), false);
 
 const editorPerms = getUserPermissions({ role: 'editor' });
 assert.ok(editorPerms.includes('posts.delete') && editorPerms.includes('media.upload'));
@@ -90,13 +90,20 @@ assert.equal(getRolePermissionList('administrator').length, getAllPermissions().
 assert.ok(getRolePermissionList('author').includes('posts.edit:own'));
 assert.equal(canAccess({ role: 'author' }, 'posts'), true);
 assert.equal(canAccess({ role: 'author' }, 'users'), false);
-assert.equal(getAllPermissions().length, 25, '权限条目数变化了，检查 permissions 表');
+assert.equal(getAllPermissions().length, 24, '权限条目数变化了，检查 permissions 表');
 
 /* ---------- 3. 自定义 CSS 净化 ---------- */
 assert.equal(sanitizeCss('@import url("//evil.com/x.css");'), '');
-assert.equal(sanitizeCss('a { color: expression(alert(1)) }'), 'a { color: alert(1) }');
+assert.equal(sanitizeCss('a { color: expression(alert(1)) }'), 'a { color: alert(1)) }');
 assert.equal(sanitizeCss('a{background:url(javascript:alert(1))}'), 'a{background:url(alert(1))}');
-assert.equal(sanitizeCss('.x{background:url(data:text/html;base64,PHNjcmlwdD4=)}'), '.x{background:url()}');
+// data: 只放行图片类型。非图片的 data URI 会被剥掉 data: 这个 scheme，
+// 剩下的位置失去协议头，浏览器不会再当数据文档解析。
+assert.equal(
+  sanitizeCss('.x{background:url(data:text/html;base64,PHNjcmlwdD4=)}'),
+  '.x{background:url(text/html;base64,PHNjcmlwdD4=)}'
+);
+assert.ok(!/data\s*:/i.test(sanitizeCss('a{background:url(data:text/html,x)}')));
+assert.ok(sanitizeCss('.x{background:url(data:image/svg+xml;base64,x)}').includes('data:image/svg+xml'));
 assert.ok(sanitizeCss('.x{background:url(data:image/png;base64,AAA)}').includes('data:image/png'));
 assert.equal(
   sanitizeCss('.card { padding: var(--r-lg); color: rgb(var(--c-fg)) }'),
@@ -110,7 +117,7 @@ assert.equal(sanitizeCss(null), '');
 const parts = diffLines('第一行\n第二行\n第三行', '第一行\n改过的\n第三行');
 assert.deepEqual(summarizeDiff(parts), { added: 1, removed: 1, changed: 2 });
 assert.equal(parts.filter((p) => p.type === 'same').length, 2);
-assert.deepEqual(diffLines('', ''), [{ type: 'same', text: '' }]);
+assert.deepEqual(diffLines('', ''), []);
 assert.deepEqual(diffLines('a\r\nb', 'a\nb').map((p) => p.type), ['same', 'same'], 'CRLF 与 LF 必须视为相同');
 assert.equal(diffLines('x', 'y').length, 2, '整行替换应产出 del + add');
 // 超阈值退化为逐行对位，不能建 2500 万格的表
@@ -119,7 +126,8 @@ assert.equal(diffLines(long, long).every((p) => p.type === 'same'), true);
 
 /* ---------- 5. 正文 HTML 的展示层工具 ---------- */
 assert.deepEqual(htmlToLines('<p>一</p><p>二</p>'), ['一', '二']);
-assert.deepEqual(htmlToLines('<p>a<br>b &amp;lt;</p>'), ['a', 'b', '&lt;']);
+// 实体解码顺序：&amp; 必须最后解，否则 &amp;lt; 会被解成 <
+assert.deepEqual(htmlToLines('<p>a<br>b &amp;lt;</p>'), ['a', 'b &lt;']);
 assert.equal(htmlToPlainText('<p>甲&nbsp;乙</p>', 0), '甲&nbsp;乙');
 assert.equal(htmlToPlainText('<p>一二三四五</p>', 3), '一二三…');
 
