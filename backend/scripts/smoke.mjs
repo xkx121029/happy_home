@@ -734,6 +734,448 @@ async function main() {
     }));
   }
 
+  // 9c. 插件：状态、权限边界与匿名可见性。
+  //
+  //     插件代码随程序打包，/plugins 改的只是「装没装、开没开」——
+  //     所以这里能测、也必须测的正是状态与权限：未安装的插件前台看不到、
+  //     停用后前台立刻看不到、非管理员既看不到市场也改不了状态。
+  const market = await record('GET  /plugins/market', async () => ({
+    res: await call('GET', '/plugins/market', { token }),
+    expect: 200,
+  }));
+  assertLast(
+    Array.isArray(market.body?.data?.plugins) && market.body.data.plugins.length > 0,
+    '市场目录为空'
+  );
+  assertLast(
+    (market.body?.data?.plugins || []).every(
+      (plugin) => plugin.id && plugin.name && Array.isArray(plugin.settings) && Array.isArray(plugin.actions)
+    ),
+    '市场条目缺少 id / name / settings / actions'
+  );
+  const marketIds = (market.body?.data?.plugins || []).map((plugin) => plugin.id);
+  assertLast(new Set(marketIds).size === marketIds.length, '市场目录里有重复的插件 id');
+
+  await record('GET  /plugins/market (editor 应 403)', async () => ({
+    res: await call('GET', '/plugins/market', { token: editorToken }),
+    expect: 403,
+  }));
+
+  const anonPluginsBefore = await record('GET  /plugins (匿名)', async () => ({
+    res: await call('GET', '/plugins'),
+    expect: 200,
+  }));
+  assertLast(
+    (anonPluginsBefore.body?.data || []).every((plugin) => plugin.enabled === true),
+    '匿名响应里出现了未启用的插件'
+  );
+
+  await record('POST /plugins 未知 id', async () => ({
+    res: await call('POST', '/plugins', { token, body: { id: 'not-a-real-plugin' } }),
+    expect: 404,
+  }));
+
+  const pluginInstalled = await record('POST /plugins (安装 reading-time)', async () => ({
+    res: await call('POST', '/plugins', { token, body: { id: 'reading-time' } }),
+    expect: 201,
+  }));
+  cleanup.push(['delete', '/plugins/reading-time', token]);
+  assertLast(pluginInstalled.body?.data?.enabled === true, '安装后没有立即启用');
+  assertLast(pluginInstalled.body?.data?.config?.wpm === 300, '插件配置没有按 schema 补上默认值');
+
+  await record('POST /plugins 重复安装', async () => ({
+    res: await call('POST', '/plugins', { token, body: { id: 'reading-time' } }),
+    expect: 409,
+  }));
+
+  const anonPluginsAfter = await record('GET  /plugins (匿名可见已启用插件)', async () => ({
+    res: await call('GET', '/plugins'),
+    expect: 200,
+  }));
+  assertLast(
+    (anonPluginsAfter.body?.data || []).some((plugin) => plugin.id === 'reading-time'),
+    '已启用的前台插件对匿名不可见'
+  );
+  assertLast(
+    (anonPluginsAfter.body?.data || []).every((plugin) => plugin.installedAt === undefined),
+    '匿名响应里泄露了后台字段（installedAt）'
+  );
+
+  // 配置写入必须按 schema 收敛：越界数字夹到区间内、未知键丢弃。
+  // 不校验的话，前端一个手抖就能把字符串塞进 number 字段，插件算出来全是 NaN。
+  const pluginConfigured = await record('PUT  /plugins/:id 写入配置', async () => ({
+    res: await call('PUT', '/plugins/reading-time', {
+      token,
+      body: { config: { wpm: 99999, 未知键: 'x' } },
+    }),
+    expect: 200,
+  }));
+  assertLast(pluginConfigured.body?.data?.config?.wpm === 1000, '越界的配置值没有被夹到上限');
+  assertLast(pluginConfigured.body?.data?.config?.['未知键'] === undefined, '未知配置键被写进了库');
+
+  await record('PUT  /plugins/:id 停用', async () => ({
+    res: await call('PUT', '/plugins/reading-time', { token, body: { enabled: false } }),
+    expect: 200,
+  }));
+
+  const anonPluginsDisabled = await record('GET  /plugins (停用后匿名不可见)', async () => ({
+    res: await call('GET', '/plugins'),
+    expect: 200,
+  }));
+  assertLast(
+    !(anonPluginsDisabled.body?.data || []).some((plugin) => plugin.id === 'reading-time'),
+    '停用的插件仍然对匿名可见'
+  );
+
+  await record('PUT  /plugins/:id (editor 应 403)', async () => ({
+    res: await call('PUT', '/plugins/reading-time', { token: editorToken, body: { enabled: true } }),
+    expect: 403,
+  }));
+
+  await record('DELETE /plugins/:id', async () => ({
+    res: await call('DELETE', '/plugins/reading-time', { token }),
+    expect: 200,
+  }));
+
+  // 9d. 后端插件钩子：评论验证码。
+  //     这是「插件真的能拦住请求」的证据 —— 装上之后匿名提交评论必须带有效令牌，
+  //     而且令牌一次性、答错即作废。只测「装了能装」是测不出钩子有没有接上的。
+  await record('POST /plugins (安装 comment-captcha)', async () => ({
+    res: await call('POST', '/plugins', { token, body: { id: 'comment-captcha' } }),
+    expect: 201,
+  }));
+  cleanup.push(['delete', '/plugins/comment-captcha', token]);
+
+  await record('POST /comments (启用验证码后缺令牌应 400)', async () => ({
+    res: await call('POST', '/comments', {
+      body: { postId: targetPostId, author: '访客', email: `${MARK}@example.com`, content: '没有验证码' },
+    }),
+    expect: 400,
+  }));
+
+  const challenge = await record('GET  /plugins/comment-captcha/challenge', async () => ({
+    res: await call('GET', '/plugins/comment-captcha/challenge'),
+    expect: 200,
+  }));
+  assertLast(
+    typeof challenge.body?.data?.token === 'string' && /\?/.test(challenge.body?.data?.question || ''),
+    '取题响应缺少 token 或题面'
+  );
+
+  const wrongCaptcha = await record('POST /comments (答错验证码应 400)', async () => ({
+    res: await call('POST', '/comments', {
+      body: {
+        postId: targetPostId,
+        author: '访客',
+        email: `${MARK}@example.com`,
+        content: '答错',
+        captchaToken: challenge.body?.data?.token,
+        captchaAnswer: '999999',
+      },
+    }),
+    expect: 400,
+  }));
+  assertLast(
+    (wrongCaptcha.body?.message || '').includes('验证码'),
+    '答错的响应没有说明是验证码问题'
+  );
+
+  // 答对：从题面里把算式解出来再提交。题目形式固定为 "a + b = ?" 这类。
+  const secondChallenge = await call('GET', '/plugins/comment-captcha/challenge');
+  const [left, operator, right] = String(secondChallenge.body?.data?.question || '')
+    .replace('= ?', '')
+    .trim()
+    .split(/\s+/);
+  const captchaAnswer =
+    operator === '+' ? Number(left) + Number(right)
+      : operator === '−' ? Number(left) - Number(right)
+        : Number(left) * Number(right);
+
+  const captchaPassed = await record('POST /comments (答对验证码应 201)', async () => ({
+    res: await call('POST', '/comments', {
+      body: {
+        postId: targetPostId,
+        author: '访客',
+        email: `${MARK}@example.com`,
+        content: '答对了',
+        captchaToken: secondChallenge.body?.data?.token,
+        captchaAnswer: String(captchaAnswer),
+      },
+    }),
+    expect: 201,
+  }));
+  if (captchaPassed.body?.data?.id) {
+    cleanup.push(['delete', `/comments/${captchaPassed.body.data.id}`, token]);
+  }
+
+  // 9e. 运维类插件的动作。导出内容必须不含账号与 SMTP 凭据 ——
+  //     这份文件常常被分享或提交到仓库，带上凭据就是最常见的泄露途径。
+  await record('POST /plugins (安装 content-export)', async () => ({
+    res: await call('POST', '/plugins', { token, body: { id: 'content-export' } }),
+    expect: 201,
+  }));
+  cleanup.push(['delete', '/plugins/content-export', token]);
+
+  const exported = await record('POST /plugins/:id/actions/:actionId (导出内容)', async () => ({
+    res: await call('POST', '/plugins/content-export/actions/export', { token, body: {} }),
+    expect: 200,
+  }));
+  const exportedText = exported.body?.data?.content || '';
+  assertLast(exportedText.includes('"posts"'), '导出内容里没有文章数据');
+  assertLast(!/smtpPass|"users"|password/.test(exportedText), '导出内容里出现了账号或 SMTP 凭据');
+
+  await record('POST /plugins/:id/actions/:actionId 不存在的动作', async () => ({
+    res: await call('POST', '/plugins/content-export/actions/nope', { token, body: {} }),
+    expect: 404,
+  }));
+
+  await record('POST /plugins (安装 db-maintenance)', async () => ({
+    res: await call('POST', '/plugins', { token, body: { id: 'db-maintenance' } }),
+    expect: 201,
+  }));
+  cleanup.push(['delete', '/plugins/db-maintenance', token]);
+
+  const vacuum = await record('POST /plugins/:id/actions/:actionId (压缩数据库)', async () => ({
+    res: await call('POST', '/plugins/db-maintenance/actions/vacuum', { token, body: {} }),
+    expect: 200,
+  }));
+  assertLast(
+    typeof vacuum.body?.data?.beforeBytes === 'number' && typeof vacuum.body?.data?.afterBytes === 'number',
+    '压缩结果缺少体积数据'
+  );
+
+  // 停用之后动作与插件自有端点都必须消失 ——
+  // 否则会出现「界面关了但接口还能调」这种最难发现的状态
+  await call('PUT', '/plugins/db-maintenance', { token, body: { enabled: false } });
+  await record('POST /plugins/:id/actions (停用后应 400)', async () => ({
+    res: await call('POST', '/plugins/db-maintenance/actions/vacuum', { token, body: {} }),
+    expect: 400,
+  }));
+
+  await call('PUT', '/plugins/comment-captcha', { token, body: { enabled: false } });
+  await record('GET  /plugins/comment-captcha/challenge (停用后应 404)', async () => ({
+    res: await call('GET', '/plugins/comment-captcha/challenge'),
+    expect: 404,
+  }));
+
+  // 9f. 评论关键词过滤：同样是后端钩子，但它改的是「评论进哪个队列」，
+  //     所以必须验证两种处理方式都真的生效，而不是只验证「装了能装」。
+  await record('POST /plugins (安装 comment-spam-words)', async () => ({
+    res: await call('POST', '/plugins', { token, body: { id: 'comment-spam-words' } }),
+    expect: 201,
+  }));
+  cleanup.push(['delete', '/plugins/comment-spam-words', token]);
+
+  await call('PUT', '/plugins/comment-spam-words', {
+    token,
+    body: { config: { words: '冒烟屏蔽词', mode: 'reject' } },
+  });
+  await record('POST /comments (命中屏蔽词应 400)', async () => ({
+    res: await call('POST', '/comments', {
+      body: {
+        postId: targetPostId,
+        author: '访客',
+        email: `${MARK}@example.com`,
+        content: '这是一条冒烟屏蔽词测试',
+      },
+    }),
+    expect: 400,
+  }));
+
+  // 改成「转入待审核」后同样的内容要能提交，但状态必须被强制为 pending
+  await call('PUT', '/plugins/comment-spam-words', {
+    token,
+    body: { config: { mode: 'hold' } },
+  });
+  const heldComment = await record('POST /comments (命中屏蔽词应转待审核)', async () => ({
+    res: await call('POST', '/comments', {
+      body: {
+        postId: targetPostId,
+        author: '访客',
+        email: `${MARK}@example.com`,
+        content: '这是一条冒烟屏蔽词测试',
+      },
+    }),
+    expect: 201,
+  }));
+  assertLast(heldComment.body?.data?.status === 'pending', '命中屏蔽词的评论没有被强制转待审核');
+  if (heldComment.body?.data?.id) {
+    cleanup.push(['delete', `/comments/${heldComment.body.data.id}`, token]);
+  }
+
+  await record('POST /comments (不含屏蔽词正常通过)', async () => ({
+    res: await call('POST', '/comments', {
+      body: {
+        postId: targetPostId,
+        author: '访客',
+        email: `${MARK}@example.com`,
+        content: '这是一条正常评论',
+      },
+    }),
+    expect: 201,
+  }));
+
+  // 9g. 内容体检：只读动作，验证它确实返回了可读的报告而不是空壳
+  await record('POST /plugins (安装 content-integrity-check)', async () => ({
+    res: await call('POST', '/plugins', { token, body: { id: 'content-integrity-check' } }),
+    expect: 201,
+  }));
+  cleanup.push(['delete', '/plugins/content-integrity-check', token]);
+
+  const integrity = await record('POST /plugins/:id/actions/:actionId (内容体检)', async () => ({
+    res: await call('POST', '/plugins/content-integrity-check/actions/scan', { token, body: {} }),
+    expect: 200,
+  }));
+  assertLast(
+    typeof integrity.body?.data?.report === 'string' && integrity.body.data.report.includes('扫描范围'),
+    '内容体检没有返回可读报告'
+  );
+  assertLast(
+    typeof integrity.body?.data?.counts?.brokenLinks === 'number',
+    '内容体检结果缺少分类计数'
+  );
+
+  // 9h. 登录提醒：钩子挂在登录成功上，验证方式是「登录一次之后通知里多一条」
+  await record('POST /plugins (安装 login-alert)', async () => ({
+    res: await call('POST', '/plugins', { token, body: { id: 'login-alert' } }),
+    expect: 201,
+  }));
+  cleanup.push(['delete', '/plugins/login-alert', token]);
+
+  await record('POST /auth/login (安装登录提醒后再登录)', async () => ({
+    res: await call('POST', '/auth/login', { body: { username: ADMIN_USER, password: ADMIN_PASS } }),
+    expect: 200,
+  }));
+  const alerts = await record('GET  /notifications (应出现登录提醒)', async () => ({
+    res: await call('GET', '/notifications', { token }),
+    expect: 200,
+  }));
+  assertLast(
+    (alerts.body?.notifications || []).some((item) => item.title === '新的登录来源'),
+    '登录成功没有写进通知中心'
+  );
+
+  // 9i. 维护模式：纯前端插件，验证配置默认值确实按 schema 下发
+  await record('POST /plugins (安装 maintenance-mode)', async () => ({
+    res: await call('POST', '/plugins', { token, body: { id: 'maintenance-mode' } }),
+    expect: 201,
+  }));
+  cleanup.push(['delete', '/plugins/maintenance-mode', token]);
+
+  const anonMaintenance = await call('GET', '/plugins');
+  const maintenance = (anonMaintenance.body?.data || []).find((item) => item.id === 'maintenance-mode');
+  assertLast(Boolean(maintenance), '维护模式对匿名不可见');
+  assertLast(maintenance?.config?.title === '站点维护中', '维护模式的配置没有按 schema 补默认值');
+
+  // 9j. 自动关闭旧评论。days=0 表示「所有文章都关闭」，
+  //     用它就能在不依赖数据库年龄（新建的库上根本没有旧文章）的前提下
+  //     验证拦截真的生效，而不是只验证「装上了」。
+  await record('POST /plugins (安装 comment-auto-close)', async () => ({
+    res: await call('POST', '/plugins', { token, body: { id: 'comment-auto-close' } }),
+    expect: 201,
+  }));
+  cleanup.push(['delete', '/plugins/comment-auto-close', token]);
+
+  await call('PUT', '/plugins/comment-auto-close', { token, body: { config: { days: 0 } } });
+  await record('POST /comments (评论已关闭应 403)', async () => ({
+    res: await call('POST', '/comments', {
+      body: {
+        postId: targetPostId,
+        author: '访客',
+        email: `${MARK}@example.com`,
+        content: '这条不该被接受',
+      },
+    }),
+    expect: 403,
+  }));
+
+  await call('PUT', '/plugins/comment-auto-close', { token, body: { config: { days: 3650 } } });
+  await record('POST /comments (放宽天数后应 201)', async () => ({
+    res: await call('POST', '/comments', {
+      body: {
+        postId: targetPostId,
+        author: '访客',
+        email: `${MARK}@example.com`,
+        content: '放宽之后可以提交了',
+      },
+    }),
+    expect: 201,
+  }));
+
+  // 9k. 密码强度要求：内置下限是 6 位，这里验证「6 位能过内置检查、
+  //     但过不了插件」—— 只测内置拦截的话，插件接没接上根本测不出来。
+  await record('POST /plugins (安装 password-policy)', async () => ({
+    res: await call('POST', '/plugins', { token, body: { id: 'password-policy' } }),
+    expect: 201,
+  }));
+  cleanup.push(['delete', '/plugins/password-policy', token]);
+
+  await record('POST /users (弱密码应 400)', async () => ({
+    res: await call('POST', '/users', {
+      token,
+      body: {
+        username: `${MARK}-weak`,
+        email: `${MARK}-weak@example.com`,
+        password: 'abc123',
+        role: 'author',
+      },
+    }),
+    expect: 400,
+  }));
+
+  const strongUser = await record('POST /users (强密码应 201)', async () => ({
+    res: await call('POST', '/users', {
+      token,
+      body: {
+        username: `${MARK}-strong`,
+        email: `${MARK}-strong@example.com`,
+        password: 'StrongPass123',
+        role: 'author',
+      },
+    }),
+    expect: 201,
+  }));
+  const strongUserId = strongUser.body?.data?.id;
+  if (strongUserId) cleanup.push(['delete', `/users/${strongUserId}`, token]);
+
+  if (strongUserId) {
+    await record('PUT  /users/:id (弱密码应 400)', async () => ({
+      res: await call('PUT', `/users/${strongUserId}`, { token, body: { password: 'short1' } }),
+      expect: 400,
+    }));
+  }
+
+  // 9l. 定时备份：验证动作真的落了文件，而不只是返回 200。
+  //     keep 调大到 60，避免这次测试顺手清掉仓库里已有的自动备份。
+  await record('POST /plugins (安装 scheduled-backup)', async () => ({
+    res: await call('POST', '/plugins', { token, body: { id: 'scheduled-backup' } }),
+    expect: 201,
+  }));
+  cleanup.push(['delete', '/plugins/scheduled-backup', token]);
+
+  await call('PUT', '/plugins/scheduled-backup', { token, body: { config: { keep: 60 } } });
+
+  const backupsBefore = await call('GET', '/backups', { token });
+  const backupCountBefore = (backupsBefore.body?.data || []).length;
+
+  const scheduledBackup = await record('POST /plugins/:id/actions/:actionId (立即备份)', async () => ({
+    res: await call('POST', '/plugins/scheduled-backup/actions/run', { token, body: {} }),
+    expect: 200,
+  }));
+  const createdBackup = scheduledBackup.body?.data?.name;
+  assertLast(
+    typeof createdBackup === 'string' && createdBackup.endsWith('-auto.db'),
+    '定时备份没有生成 auto 类型的备份文件'
+  );
+  // 测试产生的备份文件要删掉，否则跑几次就在仓库里堆一堆
+  if (createdBackup) cleanup.push(['delete', `/backups/${createdBackup}`, token]);
+
+  const backupsAfter = await call('GET', '/backups', { token });
+  assertLast(
+    (backupsAfter.body?.data || []).length === backupCountBefore + 1,
+    '备份列表里没有出现新建的那一份'
+  );
+
   // 10. 校验失败路径
   await record('POST /posts 缺字段', async () => ({
     res: await call('POST', '/posts', { token, body: { title: '' } }),

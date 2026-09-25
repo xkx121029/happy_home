@@ -25,7 +25,7 @@ const {
 } = require('./src/middleware/rateLimit');
 const { notFound, errorHandler } = require('./src/middleware/errors');
 
-const { initDatabase, getDb, dbHelpers, saveDatabase } = require('./db');
+const { initDatabase, getDb, dbHelpers, saveDatabase, backupDatabaseFile, dbPath } = require('./db');
 const mailer = require('./mailer');
 
 const app = express();
@@ -95,6 +95,28 @@ function startScheduler() {
   setInterval(publishDuePosts, PUBLISH_CHECK_INTERVAL).unref();
 }
 
+// ------------------------------------------------------------------ 插件运行时
+//
+// 钩子总线 + 内置插件的后端实现。两者在这里建好、登记一次，然后通过 deps
+// 注入给各业务模块 —— 业务模块只 emit，不 import 任何插件代码，
+// 插件被卸载或停用都不会让业务代码报错。
+//
+// 「是否启用」在 emit 时按 plugins 表实时判断，所以启用/停用插件不需要重启进程。
+const createPluginHooks = require('./src/lib/pluginHooks');
+const createPluginRegistry = require('./src/plugins/registry');
+
+const pluginHooks = createPluginHooks({ getDb, execQuery });
+const pluginRegistry = createPluginRegistry({
+  getDb,
+  getSingle,
+  execQuery,
+  saveDatabase,
+  backupDatabaseFile,
+  dbPath,
+  uuidv4,
+});
+pluginRegistry.install(pluginHooks);
+
 // ------------------------------------------------------------------ 路由装配
 //
 // 各 domain 模块通过依赖注入拿到 db 助手、鉴权中间件、响应助手与配置，
@@ -126,6 +148,8 @@ const deps = {
   checkLoginRate,
   recordLoginFailure,
   clearLoginFailures,
+  pluginHooks,
+  pluginRegistry,
 };
 
 /**
@@ -166,6 +190,9 @@ app.use(API_PREFIX, require('./src/modules/smtp/routes')(deps));
 app.use(API_PREFIX, require('./src/modules/backups/routes')(deps));
 // 密钥管理只对管理员开放，且密钥本身永远进不来（见 modules/apiKeys 的说明）
 app.use(API_PREFIX, require('./src/modules/apiKeys/routes')(deps));
+// 插件：市场目录、安装/启用/卸载、插件自有端点。插件自有端点挂在
+// /plugins/<插件 id>/ 下，由这个模块统一做「已启用」检查后再转发。
+app.use(API_PREFIX, require('./src/modules/plugins/routes')(deps));
 
 // 不版本化：探针与订阅源
 app.use(require('./src/modules/health/routes')(deps));
@@ -182,6 +209,10 @@ async function startServer() {
   // 重启几次就多几条垃圾通知，纯属污染数据，已移除。
 
   startScheduler();
+
+  // 插件定时任务（定时备份）。数据库就绪之后才能启动 ——
+  // 任务每次触发都要查插件是否启用，库还没加载时会查不到。
+  pluginRegistry.startTimers();
 
   app.listen(PORT, () => {
     console.log(`HappyHome API Server running on http://localhost:${PORT}`);

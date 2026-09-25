@@ -16,6 +16,7 @@ import {
   CategoriesPage, TagsPage, MenusPage, WidgetsPage,
   ThemesPage, SEOPage, CustomCSSPage, SocialShareSettingsPage,
   UsersPage, UserEditorPage, RolesPage, NotificationsPage, BackupPage, ApiKeysPage, SettingsPage, HelpPage,
+  PluginsPage, PluginMarketPage,
   PublicHomePage, PublicPostsPage, PublicPostDetailPage, PublicPageDetailPage,
 } from './lazyPages';
 import RouteError from '../app/RouteError';
@@ -93,6 +94,25 @@ export const router = createBrowserRouter([
               { path: 'settings/seo', element: <SEOPage /> },
               { path: 'settings/custom-css', element: <CustomCSSPage /> },
               { path: 'settings/social', element: <SocialShareSettingsPage /> },
+
+              // 扩展。插件能往站点里注入界面与行为，所以这两页只对管理员开放 ——
+              // 界面上的限制只是提示，真正的控制在后端 requireAccess。
+              {
+                path: 'plugins',
+                element: (
+                  <RequireRole role="administrator">
+                    <PluginsPage />
+                  </RequireRole>
+                ),
+              },
+              {
+                path: 'plugins/market',
+                element: (
+                  <RequireRole role="administrator">
+                    <PluginMarketPage />
+                  </RequireRole>
+                ),
+              },
 
               // 系统
               { path: 'users', element: <UsersPage /> },

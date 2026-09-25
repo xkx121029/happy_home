@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { User, Lock, Mail, Eye, EyeOff, LogIn, UserPlus } from 'lucide-react';
+import { User, Lock, Mail, Eye, EyeOff, LogIn, UserPlus, Terminal } from 'lucide-react';
 import { useAuth } from '../state/AuthContext';
 import { authAPI } from '../services/api';
+import { IS_DEV } from '../lib/env';
 
 export default function Login() {
   const { login, loginWithToken } = useAuth();
@@ -14,6 +15,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [devLoading, setDevLoading] = useState(false);
   const [verificationCode, setVerificationCode] = useState('');
   const [resendLoading, setResendLoading] = useState(false);
   const [codeButtonText, setCodeButtonText] = useState('获取验证码');
@@ -48,6 +50,34 @@ export default function Login() {
       setError(err.message || '登录失败');
     } finally {
       setLoading(false);
+    }
+  };
+
+  /**
+   * 一键进入后台。只在开发模式下渲染触发它的按钮。
+   *
+   * 走的是后端 /auth/dev-login：免密，直接给最早创建的那个管理员签发令牌。
+   * 因此这里不携带、也不传输任何口令 —— 旧版本那个「快速登录管理员」按钮
+   * 是把 admin / admin123 填进表单，凭据印在页面上，谁都能看见。
+   *
+   * 两道开关缺一不可：前端 IS_DEV（生产构建里整块消失）与后端 DEV_LOGIN=1
+   * （不设置时那条路由根本不存在，这里会收到 404）。
+   */
+  const handleDevLogin = async () => {
+    setError('');
+    setDevLoading(true);
+    try {
+      const result = await authAPI.devLogin();
+      await loginWithToken(result.token);
+      navigate('/admin');
+    } catch (err) {
+      setError(
+        err.status === 404
+          ? '后端没有开启这个入口：在 backend/.env 里加上 DEV_LOGIN=1 并重启后端'
+          : err.message || '一键进入后台失败'
+      );
+    } finally {
+      setDevLoading(false);
     }
   };
 
@@ -223,7 +253,22 @@ export default function Login() {
             {/* 这里原本有一个「快速登录管理员」按钮，点一下就把 admin / admin123 填进表单。
                 两个问题：一是把凭据直接印在登录页上，任何访问者都能看见并拿去尝试；
                 二是该口令已随公开仓库泄露并且已被轮换，按钮早已失效。
-                演示用的快捷入口不应该出现在这个位置，已整体移除。 */}
+                现在的测试入口不携带任何凭据：只在开发模式下渲染，且后端要显式打开
+                DEV_LOGIN=1 才存在那条路由 —— 生产构建里整块不会进产物。 */}
+            {IS_DEV && (
+              <div className="pt-4 border-t border-dashed border-line">
+                <button
+                  type="button"
+                  onClick={handleDevLogin}
+                  disabled={devLoading}
+                  className="w-full py-2.5 border border-dashed border-line text-muted rounded-lg text-sm hover:border-accent hover:text-accent transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Terminal className="w-4 h-4" />
+                  {devLoading ? '正在进入…' : '一键进入后台'}
+                </button>
+                <p className="mt-2 text-xs text-muted text-center">开发模式专用，无需口令</p>
+              </div>
+            )}
           </form>
         ) : (
           <form onSubmit={handleRegister} className="space-y-4">

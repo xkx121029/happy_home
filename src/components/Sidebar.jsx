@@ -3,6 +3,7 @@ import {
   LayoutDashboard, FileText, FolderOpen, Image, Palette, Users, BarChart3,
   Settings, HelpCircle, Globe, Tag, FolderTree, Menu as MenuIcon, Search,
   MessageSquare, Layout, Database, Share2, Code, History, Shield, Bell, KeyRound,
+  Puzzle, Store,
 } from 'lucide-react';
 import { ADMIN_FOOTER_ITEMS, ADMIN_NAV_GROUPS, isNavItemActive } from '../routes/paths';
 
@@ -11,6 +12,7 @@ const ICONS = {
   LayoutDashboard, FileText, FolderOpen, Image, Palette, Users, BarChart3,
   Settings, HelpCircle, Globe, Tag, FolderTree, Menu: MenuIcon, Search,
   MessageSquare, Layout, Database, Share2, Code, History, Shield, Bell, KeyRound,
+  Puzzle, Store,
 };
 
 /**

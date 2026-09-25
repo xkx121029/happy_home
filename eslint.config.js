@@ -54,6 +54,8 @@ export default [
             'useNetwork',
             'useError',
             'useNotification',
+            'usePlugins',
+            'usePluginConfig',
             'withErrorHandler',
             'withAsyncErrorHandler',
             'NotificationType',

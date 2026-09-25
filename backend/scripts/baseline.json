@@ -1,5 +1,5 @@
 {
-  "savedAt": "2026-09-24T12:41:48.037Z",
+  "savedAt": "2026-09-24T13:59:54.289Z",
   "apiBase": "http://localhost:3002/api/v1",
   "note": "shape 字段是契约形状（叶子值只留类型）；message 仅供参考不参与 diff",
   "results": [
@@ -1289,6 +1289,886 @@
         "success": "bool:false"
       },
       "message": "该端点不接受 API 密钥（apikeys:write）"
+    },
+    {
+      "name": "GET  /plugins/market",
+      "status": 200,
+      "expect": 200,
+      "shape": {
+        "data": {
+          "categories": "array",
+          "plugins": "array",
+          "source": {
+            "count": "number",
+            "message": "string",
+            "status": "string",
+            "url": "string"
+          }
+        },
+        "success": "bool:true"
+      }
+    },
+    {
+      "name": "GET  /plugins/market (editor 应 403)",
+      "status": 403,
+      "expect": 403,
+      "shape": {
+        "message": "string",
+        "success": "bool:false"
+      },
+      "message": "权限不足"
+    },
+    {
+      "name": "GET  /plugins (匿名)",
+      "status": 200,
+      "expect": 200,
+      "shape": {
+        "count": "number",
+        "data": "array",
+        "success": "bool:true"
+      }
+    },
+    {
+      "name": "POST /plugins 未知 id",
+      "status": 404,
+      "expect": 404,
+      "shape": {
+        "message": "string",
+        "success": "bool:false"
+      },
+      "message": "插件不在内置目录中，本版本只能安装随程序发布的插件"
+    },
+    {
+      "name": "POST /plugins (安装 reading-time)",
+      "status": 201,
+      "expect": 201,
+      "shape": {
+        "data": {
+          "actions": "array",
+          "author": "string",
+          "category": "string",
+          "config": {
+            "wpm": "number"
+          },
+          "description": "string",
+          "detail": "string",
+          "enabled": "bool:true",
+          "icon": "string",
+          "id": "string",
+          "installed": "bool:true",
+          "installedAt": "string",
+          "installedVersion": "string",
+          "known": "bool:true",
+          "name": "string",
+          "recommended": "bool:true",
+          "server": "bool:false",
+          "settings": "array",
+          "source": "string",
+          "surfaces": "array",
+          "tags": "array",
+          "updatedAt": "string",
+          "version": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "「阅读时长」已安装并启用"
+    },
+    {
+      "name": "POST /plugins 重复安装",
+      "status": 409,
+      "expect": 409,
+      "shape": {
+        "message": "string",
+        "success": "bool:false"
+      },
+      "message": "该插件已经安装"
+    },
+    {
+      "name": "GET  /plugins (匿名可见已启用插件)",
+      "status": 200,
+      "expect": 200,
+      "shape": {
+        "count": "number",
+        "data": "array",
+        "success": "bool:true"
+      }
+    },
+    {
+      "name": "PUT  /plugins/:id 写入配置",
+      "status": 200,
+      "expect": 200,
+      "shape": {
+        "data": {
+          "actions": "array",
+          "author": "string",
+          "category": "string",
+          "config": {
+            "wpm": "number"
+          },
+          "description": "string",
+          "detail": "string",
+          "enabled": "bool:true",
+          "icon": "string",
+          "id": "string",
+          "installed": "bool:true",
+          "installedAt": "string",
+          "installedVersion": "string",
+          "known": "bool:true",
+          "name": "string",
+          "recommended": "bool:true",
+          "server": "bool:false",
+          "settings": "array",
+          "source": "string",
+          "surfaces": "array",
+          "tags": "array",
+          "updatedAt": "string",
+          "version": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "插件配置已保存"
+    },
+    {
+      "name": "PUT  /plugins/:id 停用",
+      "status": 200,
+      "expect": 200,
+      "shape": {
+        "data": {
+          "actions": "array",
+          "author": "string",
+          "category": "string",
+          "config": {
+            "wpm": "number"
+          },
+          "description": "string",
+          "detail": "string",
+          "enabled": "bool:false",
+          "icon": "string",
+          "id": "string",
+          "installed": "bool:true",
+          "installedAt": "string",
+          "installedVersion": "string",
+          "known": "bool:true",
+          "name": "string",
+          "recommended": "bool:true",
+          "server": "bool:false",
+          "settings": "array",
+          "source": "string",
+          "surfaces": "array",
+          "tags": "array",
+          "updatedAt": "string",
+          "version": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "「阅读时长」已停用"
+    },
+    {
+      "name": "GET  /plugins (停用后匿名不可见)",
+      "status": 200,
+      "expect": 200,
+      "shape": {
+        "count": "number",
+        "data": "array",
+        "success": "bool:true"
+      }
+    },
+    {
+      "name": "PUT  /plugins/:id (editor 应 403)",
+      "status": 403,
+      "expect": 403,
+      "shape": {
+        "message": "string",
+        "success": "bool:false"
+      },
+      "message": "权限不足"
+    },
+    {
+      "name": "DELETE /plugins/:id",
+      "status": 200,
+      "expect": 200,
+      "shape": {
+        "data": {
+          "id": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "「阅读时长」已卸载，配置一并删除"
+    },
+    {
+      "name": "POST /plugins (安装 comment-captcha)",
+      "status": 201,
+      "expect": 201,
+      "shape": {
+        "data": {
+          "actions": "array",
+          "author": "string",
+          "category": "string",
+          "config": {
+            "difficulty": "string",
+            "ttl": "number"
+          },
+          "description": "string",
+          "detail": "string",
+          "enabled": "bool:true",
+          "icon": "string",
+          "id": "string",
+          "installed": "bool:true",
+          "installedAt": "string",
+          "installedVersion": "string",
+          "known": "bool:true",
+          "name": "string",
+          "recommended": "bool:false",
+          "server": "bool:true",
+          "settings": "array",
+          "source": "string",
+          "surfaces": "array",
+          "tags": "array",
+          "updatedAt": "string",
+          "version": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "「评论验证码」已安装并启用"
+    },
+    {
+      "name": "POST /comments (启用验证码后缺令牌应 400)",
+      "status": 400,
+      "expect": 400,
+      "shape": {
+        "message": "string",
+        "success": "bool:false"
+      },
+      "message": "请先完成验证码"
+    },
+    {
+      "name": "GET  /plugins/comment-captcha/challenge",
+      "status": 200,
+      "expect": 200,
+      "shape": {
+        "data": {
+          "expiresIn": "number",
+          "question": "string",
+          "token": "string"
+        },
+        "success": "bool:true"
+      }
+    },
+    {
+      "name": "POST /comments (答错验证码应 400)",
+      "status": 400,
+      "expect": 400,
+      "shape": {
+        "message": "string",
+        "success": "bool:false"
+      },
+      "message": "验证码答案不正确，请重新作答"
+    },
+    {
+      "name": "POST /comments (答对验证码应 201)",
+      "status": 201,
+      "expect": 201,
+      "shape": {
+        "data": {
+          "author": "string",
+          "content": "string",
+          "created_at": "string",
+          "email": "string",
+          "id": "string",
+          "parent_id": "null",
+          "post_id": "string",
+          "status": "string",
+          "updated_at": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "评论已提交，审核通过后显示"
+    },
+    {
+      "name": "POST /plugins (安装 content-export)",
+      "status": 201,
+      "expect": 201,
+      "shape": {
+        "data": {
+          "actions": "array",
+          "author": "string",
+          "category": "string",
+          "config": {
+            "includeDrafts": "bool:false"
+          },
+          "description": "string",
+          "detail": "string",
+          "enabled": "bool:true",
+          "icon": "string",
+          "id": "string",
+          "installed": "bool:true",
+          "installedAt": "string",
+          "installedVersion": "string",
+          "known": "bool:true",
+          "name": "string",
+          "recommended": "bool:false",
+          "server": "bool:true",
+          "settings": "array",
+          "source": "string",
+          "surfaces": "array",
+          "tags": "array",
+          "updatedAt": "string",
+          "version": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "「内容导出」已安装并启用"
+    },
+    {
+      "name": "POST /plugins/:id/actions/:actionId (导出内容)",
+      "status": 200,
+      "expect": 200,
+      "shape": {
+        "data": {
+          "content": "string",
+          "count": "number",
+          "filename": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "执行完成"
+    },
+    {
+      "name": "POST /plugins/:id/actions/:actionId 不存在的动作",
+      "status": 404,
+      "expect": 404,
+      "shape": {
+        "message": "string",
+        "success": "bool:false"
+      },
+      "message": "该插件没有这个动作"
+    },
+    {
+      "name": "POST /plugins (安装 db-maintenance)",
+      "status": 201,
+      "expect": 201,
+      "shape": {
+        "data": {
+          "actions": "array",
+          "author": "string",
+          "category": "string",
+          "config": {},
+          "description": "string",
+          "detail": "string",
+          "enabled": "bool:true",
+          "icon": "string",
+          "id": "string",
+          "installed": "bool:true",
+          "installedAt": "string",
+          "installedVersion": "string",
+          "known": "bool:true",
+          "name": "string",
+          "recommended": "bool:false",
+          "server": "bool:true",
+          "settings": "array",
+          "source": "string",
+          "surfaces": "array",
+          "tags": "array",
+          "updatedAt": "string",
+          "version": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "「数据库维护」已安装并启用"
+    },
+    {
+      "name": "POST /plugins/:id/actions/:actionId (压缩数据库)",
+      "status": 200,
+      "expect": 200,
+      "shape": {
+        "data": {
+          "afterBytes": "number",
+          "backup": "string",
+          "beforeBytes": "number",
+          "freedBytes": "number"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "执行完成"
+    },
+    {
+      "name": "POST /plugins/:id/actions (停用后应 400)",
+      "status": 400,
+      "expect": 400,
+      "shape": {
+        "message": "string",
+        "success": "bool:false"
+      },
+      "message": "插件未启用，请先启用再执行"
+    },
+    {
+      "name": "GET  /plugins/comment-captcha/challenge (停用后应 404)",
+      "status": 404,
+      "expect": 404,
+      "shape": {
+        "message": "string",
+        "success": "bool:false"
+      },
+      "message": "插件未启用"
+    },
+    {
+      "name": "POST /plugins (安装 comment-spam-words)",
+      "status": 201,
+      "expect": 201,
+      "shape": {
+        "data": {
+          "actions": "array",
+          "author": "string",
+          "category": "string",
+          "config": {
+            "checkAuthor": "bool:true",
+            "mode": "string",
+            "words": "string"
+          },
+          "description": "string",
+          "detail": "string",
+          "enabled": "bool:true",
+          "icon": "string",
+          "id": "string",
+          "installed": "bool:true",
+          "installedAt": "string",
+          "installedVersion": "string",
+          "known": "bool:true",
+          "name": "string",
+          "recommended": "bool:false",
+          "server": "bool:true",
+          "settings": "array",
+          "source": "string",
+          "surfaces": "array",
+          "tags": "array",
+          "updatedAt": "string",
+          "version": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "「评论关键词过滤」已安装并启用"
+    },
+    {
+      "name": "POST /comments (命中屏蔽词应 400)",
+      "status": 400,
+      "expect": 400,
+      "shape": {
+        "message": "string",
+        "success": "bool:false"
+      },
+      "message": "评论包含被屏蔽的内容，请修改后再提交"
+    },
+    {
+      "name": "POST /comments (命中屏蔽词应转待审核)",
+      "status": 201,
+      "expect": 201,
+      "shape": {
+        "data": {
+          "author": "string",
+          "content": "string",
+          "created_at": "string",
+          "email": "string",
+          "id": "string",
+          "parent_id": "null",
+          "post_id": "string",
+          "status": "string",
+          "updated_at": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "评论已提交，审核通过后显示"
+    },
+    {
+      "name": "POST /comments (不含屏蔽词正常通过)",
+      "status": 201,
+      "expect": 201,
+      "shape": {
+        "data": {
+          "author": "string",
+          "content": "string",
+          "created_at": "string",
+          "email": "string",
+          "id": "string",
+          "parent_id": "null",
+          "post_id": "string",
+          "status": "string",
+          "updated_at": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "评论已提交，审核通过后显示"
+    },
+    {
+      "name": "POST /plugins (安装 content-integrity-check)",
+      "status": 201,
+      "expect": 201,
+      "shape": {
+        "data": {
+          "actions": "array",
+          "author": "string",
+          "category": "string",
+          "config": {
+            "includeDrafts": "bool:true"
+          },
+          "description": "string",
+          "detail": "string",
+          "enabled": "bool:true",
+          "icon": "string",
+          "id": "string",
+          "installed": "bool:true",
+          "installedAt": "string",
+          "installedVersion": "string",
+          "known": "bool:true",
+          "name": "string",
+          "recommended": "bool:true",
+          "server": "bool:true",
+          "settings": "array",
+          "source": "string",
+          "surfaces": "array",
+          "tags": "array",
+          "updatedAt": "string",
+          "version": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "「内容体检」已安装并启用"
+    },
+    {
+      "name": "POST /plugins/:id/actions/:actionId (内容体检)",
+      "status": 200,
+      "expect": 200,
+      "shape": {
+        "data": {
+          "counts": {
+            "brokenLinks": "number",
+            "missingAlt": "number",
+            "noCategory": "number",
+            "orphanMedia": "number"
+          },
+          "message": "string",
+          "report": "string",
+          "total": "number"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "执行完成"
+    },
+    {
+      "name": "POST /plugins (安装 login-alert)",
+      "status": 201,
+      "expect": 201,
+      "shape": {
+        "data": {
+          "actions": "array",
+          "author": "string",
+          "category": "string",
+          "config": {
+            "trackByUser": "bool:true"
+          },
+          "description": "string",
+          "detail": "string",
+          "enabled": "bool:true",
+          "icon": "string",
+          "id": "string",
+          "installed": "bool:true",
+          "installedAt": "string",
+          "installedVersion": "string",
+          "known": "bool:true",
+          "name": "string",
+          "recommended": "bool:true",
+          "server": "bool:true",
+          "settings": "array",
+          "source": "string",
+          "surfaces": "array",
+          "tags": "array",
+          "updatedAt": "string",
+          "version": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "「登录提醒」已安装并启用"
+    },
+    {
+      "name": "POST /auth/login (安装登录提醒后再登录)",
+      "status": 200,
+      "expect": 200,
+      "shape": {
+        "message": "string",
+        "success": "bool:true",
+        "token": "string",
+        "user": {
+          "email": "string",
+          "id": "string",
+          "role": "string",
+          "status": "string",
+          "username": "string"
+        }
+      },
+      "message": "登录成功"
+    },
+    {
+      "name": "GET  /notifications (应出现登录提醒)",
+      "status": 200,
+      "expect": 200,
+      "shape": {
+        "notifications": "array",
+        "success": "bool:true",
+        "unreadCount": "number"
+      }
+    },
+    {
+      "name": "POST /plugins (安装 maintenance-mode)",
+      "status": 201,
+      "expect": 201,
+      "shape": {
+        "data": {
+          "actions": "array",
+          "author": "string",
+          "category": "string",
+          "config": {
+            "allowAdmins": "bool:true",
+            "message": "string",
+            "title": "string"
+          },
+          "description": "string",
+          "detail": "string",
+          "enabled": "bool:true",
+          "icon": "string",
+          "id": "string",
+          "installed": "bool:true",
+          "installedAt": "string",
+          "installedVersion": "string",
+          "known": "bool:true",
+          "name": "string",
+          "recommended": "bool:false",
+          "server": "bool:false",
+          "settings": "array",
+          "source": "string",
+          "surfaces": "array",
+          "tags": "array",
+          "updatedAt": "string",
+          "version": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "「维护模式」已安装并启用"
+    },
+    {
+      "name": "POST /plugins (安装 comment-auto-close)",
+      "status": 201,
+      "expect": 201,
+      "shape": {
+        "data": {
+          "actions": "array",
+          "author": "string",
+          "category": "string",
+          "config": {
+            "days": "number"
+          },
+          "description": "string",
+          "detail": "string",
+          "enabled": "bool:true",
+          "icon": "string",
+          "id": "string",
+          "installed": "bool:true",
+          "installedAt": "string",
+          "installedVersion": "string",
+          "known": "bool:true",
+          "name": "string",
+          "recommended": "bool:false",
+          "server": "bool:true",
+          "settings": "array",
+          "source": "string",
+          "surfaces": "array",
+          "tags": "array",
+          "updatedAt": "string",
+          "version": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "「自动关闭旧评论」已安装并启用"
+    },
+    {
+      "name": "POST /comments (评论已关闭应 403)",
+      "status": 403,
+      "expect": 403,
+      "shape": {
+        "message": "string",
+        "success": "bool:false"
+      },
+      "message": "该文章发表已超过 0 天，评论已关闭"
+    },
+    {
+      "name": "POST /comments (放宽天数后应 201)",
+      "status": 201,
+      "expect": 201,
+      "shape": {
+        "data": {
+          "author": "string",
+          "content": "string",
+          "created_at": "string",
+          "email": "string",
+          "id": "string",
+          "parent_id": "null",
+          "post_id": "string",
+          "status": "string",
+          "updated_at": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "评论已提交，审核通过后显示"
+    },
+    {
+      "name": "POST /plugins (安装 password-policy)",
+      "status": 201,
+      "expect": 201,
+      "shape": {
+        "data": {
+          "actions": "array",
+          "author": "string",
+          "category": "string",
+          "config": {
+            "forbidUsername": "bool:true",
+            "minLength": "number",
+            "requireMixed": "bool:true"
+          },
+          "description": "string",
+          "detail": "string",
+          "enabled": "bool:true",
+          "icon": "string",
+          "id": "string",
+          "installed": "bool:true",
+          "installedAt": "string",
+          "installedVersion": "string",
+          "known": "bool:true",
+          "name": "string",
+          "recommended": "bool:false",
+          "server": "bool:true",
+          "settings": "array",
+          "source": "string",
+          "surfaces": "array",
+          "tags": "array",
+          "updatedAt": "string",
+          "version": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "「密码强度要求」已安装并启用"
+    },
+    {
+      "name": "POST /users (弱密码应 400)",
+      "status": 400,
+      "expect": 400,
+      "shape": {
+        "message": "string",
+        "success": "bool:false"
+      },
+      "message": "密码长度至少 10 位"
+    },
+    {
+      "name": "POST /users (强密码应 201)",
+      "status": 201,
+      "expect": 201,
+      "shape": {
+        "data": {
+          "created_at": "string",
+          "email": "string",
+          "id": "string",
+          "role": "string",
+          "status": "string",
+          "updated_at": "string",
+          "username": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "用户创建成功"
+    },
+    {
+      "name": "PUT  /users/:id (弱密码应 400)",
+      "status": 400,
+      "expect": 400,
+      "shape": {
+        "message": "string",
+        "success": "bool:false"
+      },
+      "message": "密码长度至少 10 位"
+    },
+    {
+      "name": "POST /plugins (安装 scheduled-backup)",
+      "status": 201,
+      "expect": 201,
+      "shape": {
+        "data": {
+          "actions": "array",
+          "author": "string",
+          "category": "string",
+          "config": {
+            "intervalHours": "number",
+            "keep": "number"
+          },
+          "description": "string",
+          "detail": "string",
+          "enabled": "bool:true",
+          "icon": "string",
+          "id": "string",
+          "installed": "bool:true",
+          "installedAt": "string",
+          "installedVersion": "string",
+          "known": "bool:true",
+          "name": "string",
+          "recommended": "bool:true",
+          "server": "bool:true",
+          "settings": "array",
+          "source": "string",
+          "surfaces": "array",
+          "tags": "array",
+          "updatedAt": "string",
+          "version": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "「定时备份」已安装并启用"
+    },
+    {
+      "name": "POST /plugins/:id/actions/:actionId (立即备份)",
+      "status": 200,
+      "expect": 200,
+      "shape": {
+        "data": {
+          "createdAt": "string",
+          "id": "string",
+          "message": "string",
+          "name": "string",
+          "removed": "number",
+          "size": "number",
+          "type": "string"
+        },
+        "message": "string",
+        "success": "bool:true"
+      },
+      "message": "执行完成"
     },
     {
       "name": "POST /posts 缺字段",

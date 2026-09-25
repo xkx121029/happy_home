@@ -3,7 +3,20 @@
  *
  * 原来 index.css 里有一组 .btn / .card / .input / .sidebar-item，
  * 全站零引用（各页面都直接写 Tailwind 类），已删除。
+ *
+ * Tailwind 的三条指令放在本文件而不是 index.css：Vite 开发模式下每个被 @import 的
+ * CSS 文件都是独立模块，各自单独过一遍 PostCSS。@layer 块与它对应的 @tailwind 指令
+ * 必须在同一个文件里，否则 Tailwind 会直接抛
+ * 「@layer base is used but no matching @tailwind base directive is present」
+ * 并弹出整屏错误浮层（这不是「不该单独请求该文件」的正常现象，详见 index.css 顶部注释）。
+ *
+ * 顺序上也不会错位：本文件先出 base 层（preflight 在前、下面的自定义规则在后），
+ * 再出 components、utilities 层；tokens.css 在它之前被引入，变量已就绪。
  */
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
 @layer base {
   *,
@@ -251,6 +264,157 @@
     font-size: 0.875em;
     color: rgb(var(--c-muted));
     text-align: center;
+  }
+
+  /*
+   * 「提示块」插件：正文里带 [!NOTE] / [!TIP] / [!WARNING] / [!DANGER] 标记的引用块。
+   *
+   * 标签文字用 CSS 生成而不是插 DOM —— 少一次 DOM 写入，也就少一处会被
+   * React 重渲染冲掉的状态。标记本身由插件从文本里摘掉。
+   * 这里必须排在 .rich-text blockquote 之后：两者的选择器权重不同，
+   * 但顺序写反时排查起来很费时间，索性按「基础 → 变体」排。
+   */
+  .rich-text blockquote.hh-callout {
+    padding: 0.85em 1em;
+    border-left-width: 3px;
+    border-radius: var(--r-lg);
+    color: rgb(var(--c-fg));
+  }
+
+  .rich-text blockquote.hh-callout::before {
+    display: block;
+    margin-bottom: 0.35em;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+
+  .rich-text blockquote.hh-callout-note {
+    border-left-color: rgb(var(--c-info));
+    background-color: rgb(var(--c-info) / 0.08);
+  }
+
+  .rich-text blockquote.hh-callout-note::before {
+    content: '注意';
+    color: rgb(var(--c-info));
+  }
+
+  .rich-text blockquote.hh-callout-tip {
+    border-left-color: rgb(var(--c-success));
+    background-color: rgb(var(--c-success) / 0.08);
+  }
+
+  .rich-text blockquote.hh-callout-tip::before {
+    content: '提示';
+    color: rgb(var(--c-success));
+  }
+
+  .rich-text blockquote.hh-callout-warning {
+    border-left-color: rgb(var(--c-warning));
+    background-color: rgb(var(--c-warning) / 0.1);
+  }
+
+  .rich-text blockquote.hh-callout-warning::before {
+    content: '警告';
+    color: rgb(var(--c-warning));
+  }
+
+  .rich-text blockquote.hh-callout-danger {
+    border-left-color: rgb(var(--c-danger));
+    background-color: rgb(var(--c-danger) / 0.08);
+  }
+
+  .rich-text blockquote.hh-callout-danger::before {
+    content: '危险';
+    color: rgb(var(--c-danger));
+  }
+
+  /* 「外链标识」插件给正文里的站外链接加的角标 */
+  .rich-text a.hh-external-link::after {
+    content: '↗';
+    margin-left: 0.15em;
+    font-size: 0.8em;
+    color: rgb(var(--c-muted));
+  }
+
+  /*
+   * 「代码行号」与「代码语言标签」插件。
+   *
+   * 语言标签会占掉代码块顶部一条，行号必须跟着下移，否则会盖在标签上。
+   * 这里用变量传递这个偏移，而不是「后写的同权重规则覆盖前面的」——
+   * 那种写法一旦有人调整了规则顺序就会静默失效。
+   */
+  .rich-text pre {
+    --hh-code-gutter-top: 1em;
+  }
+
+  .rich-text pre.hh-code-with-lang {
+    --hh-code-gutter-top: 2.6em;
+    padding-top: 2.6em;
+  }
+
+  .rich-text pre.hh-code-with-gutter {
+    padding-left: 3.6em;
+  }
+
+  .rich-text pre .hh-code-gutter {
+    position: absolute;
+    top: var(--hh-code-gutter-top);
+    left: 0;
+    width: 2.6em;
+    padding-right: 0.6em;
+    text-align: right;
+    white-space: pre;
+    user-select: none;
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+    color: rgb(var(--c-muted));
+    opacity: 0.65;
+    border-right: 1px solid rgb(var(--c-border));
+  }
+
+  .rich-text pre .hh-code-lang {
+    position: absolute;
+    top: 0.6em;
+    left: 0.9em;
+    padding: 0.15em 0.45em;
+    border: 1px solid rgb(var(--c-border));
+    border-radius: var(--r-sm);
+    background-color: rgb(var(--c-bg));
+    color: rgb(var(--c-muted));
+    font-family: var(--font-mono);
+    font-size: 0.7em;
+    letter-spacing: 0.04em;
+    user-select: none;
+  }
+
+  /* 「标题锚点链接」插件：平时藏起来，指针移到标题上才出现 */
+  .rich-text h2 .hh-heading-anchor,
+  .rich-text h3 .hh-heading-anchor,
+  .rich-text h4 .hh-heading-anchor {
+    margin-left: 0.35em;
+    font-size: 0.7em;
+    font-weight: 400;
+    color: rgb(var(--c-muted));
+    text-decoration: none;
+    opacity: 0;
+    transition: opacity 160ms var(--ease-entry);
+  }
+
+  .rich-text h2:hover .hh-heading-anchor,
+  .rich-text h3:hover .hh-heading-anchor,
+  .rich-text h4:hover .hh-heading-anchor,
+  .rich-text .hh-heading-anchor:focus-visible {
+    opacity: 1;
+  }
+
+  /* 「宽表格横向滚动」插件：窄屏上滑动表格，而不是把整页撑宽 */
+  .rich-text .hh-table-scroll {
+    overflow-x: auto;
+  }
+
+  .rich-text .hh-table-scroll > table {
+    min-width: max-content;
   }
 
   .rich-text table {

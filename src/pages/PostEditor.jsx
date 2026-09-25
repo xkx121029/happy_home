@@ -10,6 +10,8 @@ import { useSiteSettings } from '../state/SiteSettingsContext';
 import { sanitizeHtml } from '../lib/sanitize';
 import { toDateTimeInputValue, formatDateTime } from '../lib/format';
 import { revisionsAPI } from '../services/api';
+import PluginSlot from '../plugins/PluginSlot';
+import { SLOTS } from '../plugins/slots';
 
 export default function PostEditor() {
   const { confirm, alert, isOpen: isModalOpen, modalConfig, closeModal } = useModal();
@@ -319,6 +321,15 @@ export default function PostEditor() {
               className="w-full px-4 py-2 border border-line rounded-lg bg-surface  text-fg resize-none focus:outline-none focus:ring-2 focus:ring-accent"
             />
           </div>
+
+          {/* 插件插槽：编辑器侧栏。内容检查插件在这里实时读标题/正文/摘要/标签。 */}
+          <PluginSlot
+            name={SLOTS.postEditorSidebar}
+            title={title}
+            content={content}
+            excerpt={excerpt}
+            tags={tags}
+          />
 
           <div className="bg-surface rounded-xl shadow-sm border border-line p-6">
             <h3 className="font-semibold text-fg mb-4">发布信息</h3>

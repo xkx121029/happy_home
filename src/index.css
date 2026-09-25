@@ -1,10 +1,11 @@
 /* 样式入口。
    @import 必须出现在所有语句之前（CSS 规范要求），否则会被直接忽略 ——
    这里曾把 base.css 放在 @tailwind 之后，结果基础样式整段没进产物。
-   文件内部的 @layer base 块会被 Tailwind 归入 base 层，与出现位置无关。 */
+
+   三条 @tailwind 指令刻意放在 base.css 里，不放在本文件：
+   Vite 开发模式下每个被 @import 的 CSS 文件都是独立模块，各自单独过一遍 PostCSS。
+   base.css 里用了 @layer base / @layer utilities，一旦对应的 @tailwind 指令不在同一个
+   文件里，Tailwind 就会抛「@layer base is used but no matching @tailwind base directive
+   is present」并弹出整屏错误浮层。指令和 @layer 块必须成对出现在同一个文件内。 */
 @import './styles/tokens.css';
 @import './styles/base.css';
-
-@tailwind base;
-@tailwind components;
-@tailwind utilities;

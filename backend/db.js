@@ -534,6 +534,29 @@ const MIGRATIONS = [
       database.run('CREATE INDEX IF NOT EXISTS idx_api_keys_prefix ON api_keys(key_prefix)');
     },
   },
+  {
+    id: 6,
+    name: 'plugins 表（插件安装与启用状态）',
+    up(database) {
+      // 这张表只记录「装了哪些插件、开没开、各自的配置是什么」，
+      // 插件的代码本身随项目打包（内置插件），所以这里没有代码列 ——
+      // 允许往库里塞可执行代码是另一套安全模型，见 modules/plugins 的说明。
+      //
+      // 列名沿用 widgets 的约定：enabled 存 0/1、config 存 JSON 字符串，
+      // 这样前端 api 层既有的归一化（布尔转换 + JSON 解析）直接就能用。
+      database.run(`CREATE TABLE IF NOT EXISTS plugins (
+        id           TEXT PRIMARY KEY,
+        name         TEXT NOT NULL,
+        version      TEXT NOT NULL,
+        source       TEXT NOT NULL DEFAULT 'builtin',
+        enabled      INTEGER NOT NULL DEFAULT 0,
+        config       TEXT NOT NULL DEFAULT '{}',
+        installed_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+      )`);
+      database.run('CREATE INDEX IF NOT EXISTS idx_plugins_enabled ON plugins(enabled)');
+    },
+  },
 ];
 
 function backupDatabaseFile() {
@@ -577,6 +600,9 @@ module.exports = {
   saveDatabase,
   runMigrations,
   backupDatabaseFile,
+  // 数据库文件路径。插件（如数据库维护）要报告压缩前后的体积，得知道文件在哪，
+  // 而 DB_PATH 只在本模块里推导，所以显式导出而不是让调用方自己拼路径。
+  dbPath: DB_PATH,
   // 参数化查询助手：从 src/db/repo.js 再导出以兼容旧引用
   execQuery: repo.execQuery,
   getSingle: repo.getSingle,

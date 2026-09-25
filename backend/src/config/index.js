@@ -32,6 +32,13 @@ module.exports = {
   JWT_EXPIRES_IN,
   DEFAULT_JWT_SECRET,
 
+  // 一键进入后台的测试入口开关（POST /auth/dev-login，见 modules/auth/routes.js）。
+  //
+  // 必须显式写成 1 才会注册该路由。默认关闭是刻意的：自托管的常见做法是
+  // `npm start`（不带 NODE_ENV），若按「非 production 就开放」来判断，线上会
+  // 凭空多出一个免密的管理员登录入口。开与不开只能是人手动做的决定。
+  DEV_LOGIN: process.env.DEV_LOGIN === '1',
+
   // 访客评论限流阈值（本地反复跑冒烟测试时可以通过环境变量把上限调高）
   COMMENT_RATE_LIMIT: {
     windowMs: Number(process.env.COMMENT_RATE_LIMIT_WINDOW_MS) || 10 * 60 * 1000,

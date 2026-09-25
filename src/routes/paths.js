@@ -52,6 +52,10 @@ export const ADMIN_PATHS = {
   customCss: '/admin/settings/custom-css',
   socialShare: '/admin/settings/social',
 
+  // 扩展
+  plugins: '/admin/plugins',
+  pluginMarket: '/admin/plugins/market',
+
   // 系统
   users: '/admin/users',
   userNew: '/admin/users/new',
@@ -102,6 +106,16 @@ export const ADMIN_NAV_GROUPS = [
       { id: 'seo', label: 'SEO', path: ADMIN_PATHS.seo, match: 'prefix', icon: 'Search' },
       { id: 'customCss', label: '自定义 CSS', path: ADMIN_PATHS.customCss, match: 'prefix', icon: 'Code' },
       { id: 'socialShare', label: '社交分享', path: ADMIN_PATHS.socialShare, match: 'prefix', icon: 'Share2' },
+    ],
+  },
+  {
+    id: 'extensions',
+    label: '扩展',
+    items: [
+      // 插件页用 exact：/admin/plugins/market 是另一个入口，
+      // 用 prefix 的话进市场会把「插件」也一起点亮，看起来像选中了两项。
+      { id: 'plugins', label: '插件', path: ADMIN_PATHS.plugins, match: 'exact', icon: 'Puzzle' },
+      { id: 'pluginMarket', label: '插件市场', path: ADMIN_PATHS.pluginMarket, match: 'prefix', icon: 'Store' },
     ],
   },
   {

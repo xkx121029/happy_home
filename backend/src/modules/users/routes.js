@@ -2,7 +2,7 @@ const express = require('express');
 
 // 用户管理。除「查看本人资料」外均要求管理员角色。
 module.exports = function createUsersRoutes(deps) {
-  const { getDb, saveDatabase, execQuery, getSingle, uuidv4, ok, fail, password: passwordLib, requireAccess, ROLE_ADMIN_ONLY, ROLE_ANY } = deps;
+  const { getDb, saveDatabase, execQuery, getSingle, uuidv4, ok, fail, password: passwordLib, requireAccess, ROLE_ADMIN_ONLY, ROLE_ANY, pluginHooks } = deps;
   const router = express.Router();
 
   router.get('/users', requireAccess('users:read', { roles: ROLE_ADMIN_ONLY }), (req, res) => {
@@ -49,6 +49,10 @@ module.exports = function createUsersRoutes(deps) {
         return fail(res, 400, '密码长度至少6位');
       }
 
+      // 插件钩子：写库前的密码校验（「密码强度要求」挂在这里）。
+      // 放在内置的 6 位下限之后：插件是在这个下限之上加码，而不是替换它。
+      pluginHooks.emit('user.beforeSave', { username, password, mode: 'create' }, { req });
+
       const existingUser = getSingle(db, 'SELECT id FROM users WHERE username = ? OR email = ?', [username, email]);
       if (existingUser) {
         return fail(res, 400, '用户名或邮箱已存在');
@@ -64,6 +68,10 @@ module.exports = function createUsersRoutes(deps) {
       const newUser = getSingle(db, 'SELECT id, username, email, role, status, created_at, updated_at FROM users WHERE id = ?', [newUserId]);
       ok(res, { message: '用户创建成功', data: newUser }, 201);
     } catch (error) {
+      // 插件钩子抛出的可展示错误（如密码强度不足）按它自己的状态码返回
+      if (error.name === 'PluginError') {
+        return fail(res, error.status || 400, error.message);
+      }
       console.error(error);
       fail(res, 500, '服务器错误');
     }
@@ -83,6 +91,15 @@ module.exports = function createUsersRoutes(deps) {
         return fail(res, 400, '密码长度至少6位');
       }
 
+      // 只在真的改密码时校验；用户名取「改后的」，否则改名的同时设密码会漏掉
+      if (password) {
+        pluginHooks.emit(
+          'user.beforeSave',
+          { username: username || user.username, password, mode: 'update' },
+          { req }
+        );
+      }
+
       const updates = [username || user.username, email || user.email, role || user.role, status || user.status];
       let sql = 'UPDATE users SET username = ?, email = ?, role = ?, status = ?, updated_at = datetime("now")';
 
@@ -100,6 +117,10 @@ module.exports = function createUsersRoutes(deps) {
       const updatedUser = getSingle(db, 'SELECT id, username, email, role, status, created_at, updated_at FROM users WHERE id = ?', [req.params.id]);
       ok(res, { message: '用户更新成功', data: updatedUser });
     } catch (error) {
+      // 插件钩子抛出的可展示错误（如密码强度不足）按它自己的状态码返回
+      if (error.name === 'PluginError') {
+        return fail(res, error.status || 400, error.message);
+      }
       console.error(error);
       fail(res, 500, '服务器错误');
     }

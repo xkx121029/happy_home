@@ -12,7 +12,7 @@ const express = require('express');
 module.exports = function createCommentsRoutes(deps) {
   const {
     getDb, saveDatabase, execQuery, getSingle, uuidv4,
-    checkCommentRate, dbHelpers,
+    checkCommentRate, dbHelpers, pluginHooks,
     ok, fail, requireAccess, ROLE_CONTENT, ROLE_ANY,
   } = deps;
   const router = express.Router();
@@ -67,8 +67,21 @@ module.exports = function createCommentsRoutes(deps) {
         return fail(res, 404, '文章不存在');
       }
 
+      // 插件钩子：提交前的把关点（评论验证码、关键词过滤都挂在这里）。
+      //
+      // 位置选在「基础校验与限流之后、写库之前」：前面那些是评论本身的规则，
+      // 不该被插件绕过；放在写库前，钩子才拦得住。插件抛出的 PluginError
+      // 带自己的 status，下面统一转成对应响应 —— 都返回 500 的话，
+      // 访客看不出是自己题答错了还是服务器坏了。
+      //
+      // 载荷要留得住：插件可以往 payload.status 上写「强制待审核」，
+      // 所以下面读的是这个对象而不是重新算一遍。
+      const pluginPayload = { ...req.body, postId, parentId, author, email, content };
+      pluginHooks.emit('comment.beforeCreate', pluginPayload, { req });
+
       // 默认先审核，绝不直接公开；「评论」页关掉「需要审核」后才直接放行。
-      const status = settings.commentsModeration === false ? 'approved' : 'pending';
+      const status = pluginPayload.status
+        || (settings.commentsModeration === false ? 'approved' : 'pending');
       const id = uuidv4();
       db.run(
         'INSERT INTO comments (id, post_id, parent_id, author, email, content, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -99,6 +112,10 @@ module.exports = function createCommentsRoutes(deps) {
         201
       );
     } catch (error) {
+      // 插件钩子抛出的可展示错误（如验证码答错）按它自己的状态码返回
+      if (error.name === 'PluginError') {
+        return fail(res, error.status || 400, error.message);
+      }
       console.error(error);
       fail(res, 500, '添加评论失败');
     }

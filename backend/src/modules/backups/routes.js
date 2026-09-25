@@ -1,64 +1,20 @@
 const express = require('express');
 const fs = require('fs');
-const path = require('path');
+const backupFiles = require('../../lib/backupFiles');
 
 // ---------------------------------------------------------------- 备份管理
 //
 // 原来 /api/backups 一组接口完全不存在，前端 Backup 页的 10 个操作全是
 // 「暂未实现」的提示。这里做真实的文件级备份。
 //
-// 设计取舍：备份文件放在 backend/backups/ 目录，而不是写进数据库的 backups 表。
-// 备份的意义就是在数据库本身损坏时还能救回来，把它存进同一个库
-// 是自我循环 —— 库没了，备份跟着一起没。所以以文件系统为唯一真源，
-// 列表直接读目录，不依赖任何数据库表。
+// 文件级操作（列出 / 创建 / 校验路径 / 清理）已抽到 lib/backupFiles.js ——
+// 「定时备份」插件要创建备份，不该为此 require 一个 HTTP 路由模块。
+// 本模块只负责鉴权、响应与恢复流程。
 module.exports = function createBackupsRoutes(deps) {
   const { ok, fail, asyncHandler, initDatabase, requireAccess, ROLE_ADMIN_ONLY } = deps;
   const router = express.Router();
 
-  // 本模块位于 src/modules/backups/，向上三级回到 backend/ 根目录
-  const ROOT_DIR = path.join(__dirname, '..', '..', '..');
-  const BACKUP_DIR = path.join(ROOT_DIR, 'backups');
-  const DB_FILE = path.join(ROOT_DIR, 'happyhome.db');
-  const BACKUP_FILE_PATTERN = /^happyhome-[\dT\-Z]+-(manual|auto)\.db$/;
-
-  function ensureBackupDir() {
-    if (!fs.existsSync(BACKUP_DIR)) {
-      fs.mkdirSync(BACKUP_DIR, { recursive: true });
-    }
-  }
-
-  function backupFileName(type) {
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    return `happyhome-${stamp}-${type}.db`;
-  }
-
-  function describeBackup(fileName) {
-    const stat = fs.statSync(path.join(BACKUP_DIR, fileName));
-    const match = fileName.match(/-(manual|auto)\.db$/);
-    return {
-      id: fileName,
-      name: fileName,
-      type: match ? match[1] : 'unknown',
-      size: stat.size,
-      createdAt: stat.mtime.toISOString(),
-    };
-  }
-
-  function listBackups() {
-    ensureBackupDir();
-    return fs.readdirSync(BACKUP_DIR)
-      .filter((name) => BACKUP_FILE_PATTERN.test(name))
-      .map(describeBackup)
-      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  }
-
-  // 备份 id 来自 URL，必须挡住 ../ 之类的路径穿越
-  function resolveBackupPath(id) {
-    if (!BACKUP_FILE_PATTERN.test(id)) return null;
-    const full = path.join(BACKUP_DIR, id);
-    if (path.dirname(full) !== BACKUP_DIR) return null;
-    return fs.existsSync(full) ? full : null;
-  }
+  const { DB_FILE, listBackups, resolveBackupPath, createBackup } = backupFiles;
 
   router.get('/backups', requireAccess('backups:read', { roles: ROLE_ADMIN_ONLY }), (req, res) => {
     try {
@@ -75,13 +31,7 @@ module.exports = function createBackupsRoutes(deps) {
       if (!fs.existsSync(DB_FILE)) {
         return fail(res, 400, '数据库文件不存在，无法备份');
       }
-      ensureBackupDir();
-      const fileName = backupFileName('manual');
-      // 先写临时文件再改名，避免列表里出现半截文件
-      const target = path.join(BACKUP_DIR, fileName);
-      fs.copyFileSync(DB_FILE, `${target}.tmp`);
-      fs.renameSync(`${target}.tmp`, target);
-      ok(res, { message: '备份创建成功', data: describeBackup(fileName) }, 201);
+      ok(res, { message: '备份创建成功', data: createBackup('manual') }, 201);
     } catch (error) {
       console.error(error);
       fail(res, 500, '服务器错误');
@@ -118,10 +68,7 @@ module.exports = function createBackupsRoutes(deps) {
       }
 
       // 恢复前先把当前状态存一份，误操作还有回头路
-      const safetyName = backupFileName('auto');
-      ensureBackupDir();
-      const safetyPath = path.join(BACKUP_DIR, safetyName);
-      fs.copyFileSync(DB_FILE, safetyPath);
+      const safety = createBackup('auto');
 
       fs.copyFileSync(filePath, DB_FILE);
 
@@ -129,8 +76,8 @@ module.exports = function createBackupsRoutes(deps) {
       await initDatabase();
 
       ok(res, {
-        message: `已从备份恢复，恢复前的数据已自动保存为 ${safetyName}`,
-        data: { safetyBackup: safetyName },
+        message: `已从备份恢复，恢复前的数据已自动保存为 ${safety.name}`,
+        data: { safetyBackup: safety.name },
       });
     } catch (error) {
       console.error(error);

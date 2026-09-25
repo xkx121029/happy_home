@@ -7,6 +7,23 @@ import { commentsAPI } from '../../services/api';
 import { sanitizeHtml } from '../../lib/sanitize';
 import SidebarWidgets from '../../components/SidebarWidgets';
 import SocialShare from '../../components/SocialShare';
+import PluginSlot from '../../plugins/PluginSlot';
+import { SLOTS } from '../../plugins/slots';
+
+/**
+ * 从表单里取插件贡献的字段（目前是评论验证码的 token 与答案）。
+ *
+ * 用 FormData 而不是把插槽的状态提到这里，是为了让插槽与宿主表单之间
+ * 只需要约定 input 的 name —— 宿主不必知道有哪些插件、它们各自要什么参数。
+ * 插件没启用时表单里没有这些 input，这里返回空对象，请求体与从前完全一致。
+ */
+function readPluginFields(form) {
+  if (!form) return {};
+  const data = new FormData(form);
+  const token = data.get('captchaToken');
+  if (!token) return {};
+  return { captchaToken: String(token), captchaAnswer: String(data.get('captchaAnswer') ?? '') };
+}
 
 export default function PublicPostDetail() {
   const { id } = useParams();
@@ -27,6 +44,10 @@ export default function PublicPostDetail() {
   const [commentSubmitted, setCommentSubmitted] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [postComments, setPostComments] = useState([]);
+  // 每次提交结束后自增，传给评论表单插槽 —— 验证码令牌是一次性的，
+  // 提交过一次（无论成功还是答错）都得换新题，否则第二次必然失败。
+  const [commentAttempt, setCommentAttempt] = useState(0);
+  const [replyAttempt, setReplyAttempt] = useState(0);
 
   // 评论单独从公开端点取「已审核」的那部分。
   // 原来直接用 Context 里的 comments（那是后台全量评论，含待审核与垃圾评论），
@@ -182,6 +203,8 @@ export default function PublicPostDetail() {
 
   const handleCommentSubmit = async (e) => {
     e.preventDefault();
+    // 事件对象在 await 之后不再可靠，先把表单元素取出来
+    const form = e.currentTarget;
     setSubmitError('');
     if (!commentForm.author || !commentForm.email || !commentForm.content) {
       setSubmitError('请填写昵称、邮箱和评论内容');
@@ -194,17 +217,21 @@ export default function PublicPostDetail() {
         email: commentForm.email,
         content: commentForm.content,
         parentId: null,
+        ...readPluginFields(form),
       });
       setCommentForm({ author: '', email: '', content: '' });
       setCommentSubmitted(true);
       setTimeout(() => setCommentSubmitted(false), 4000);
     } catch (err) {
       setSubmitError(err.message || '提交失败，请稍后重试');
+    } finally {
+      setCommentAttempt((value) => value + 1);
     }
   };
 
   const handleReplySubmit = async (e) => {
     e.preventDefault();
+    const form = e.currentTarget;
     setSubmitError('');
     if (!replyForm.author || !replyForm.email || !replyForm.content) {
       setSubmitError('请填写昵称、邮箱和回复内容');
@@ -216,6 +243,7 @@ export default function PublicPostDetail() {
         author: replyForm.author,
         email: replyForm.email,
         content: replyForm.content,
+        ...readPluginFields(form),
       });
       setReplyForm({ author: '', email: '', content: '' });
       setReplyingTo(null);
@@ -223,6 +251,8 @@ export default function PublicPostDetail() {
       setTimeout(() => setCommentSubmitted(false), 4000);
     } catch (err) {
       setSubmitError(err.message || '回复失败，请稍后重试');
+    } finally {
+      setReplyAttempt((value) => value + 1);
     }
   };
 
@@ -359,10 +389,15 @@ export default function PublicPostDetail() {
         <div className="max-w-6xl mx-auto px-6 py-12">
           <div className="flex flex-col lg:flex-row gap-8">
             <div className="flex-1">
+              {/* 正文前后的插件插槽：目录 / 面包屑 / 阅读时长在上，相关文章在下 */}
+              <PluginSlot name={SLOTS.postBefore} post={post} />
+
               <div
                 className="rich-text max-w-none"
                 dangerouslySetInnerHTML={{ __html: safeContent }}
               />
+
+              <PluginSlot name={SLOTS.postAfter} post={post} />
 
               {/* Social Share Bar */}
               {shareConfig.enabled && (
@@ -430,6 +465,8 @@ export default function PublicPostDetail() {
                     className="w-full px-4 py-2 border border-line rounded-lg bg-surface text-fg focus:outline-none focus:ring-2 focus:ring-accent mb-4"
                     rows={4}
                   />
+                  {/* 插件往表单里塞的字段（评论验证码）。提交时由 FormData 统一收集。 */}
+                  <PluginSlot name={SLOTS.commentForm} attempt={commentAttempt} />
                   <button
                     type="submit"
                     className="px-6 py-2 bg-accent text-accent-fg rounded-lg font-medium hover:bg-accent-700 transition-colors flex items-center gap-2"
@@ -500,6 +537,7 @@ export default function PublicPostDetail() {
                                 className="w-full px-3 py-2 border border-line rounded-lg bg-surface text-fg mb-4"
                                 rows={3}
                               />
+                              <PluginSlot name={SLOTS.commentForm} attempt={replyAttempt} />
                               <div className="flex gap-2">
                                 <button
                                   type="submit"

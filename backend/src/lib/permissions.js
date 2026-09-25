@@ -85,6 +85,8 @@ const SCOPE_GROUPS = [
       { id: 'backups:restore', label: '从备份恢复数据库' },
       { id: 'apikeys:read', label: '读取 API 密钥' },
       { id: 'apikeys:write', label: '创建/撤销 API 密钥' },
+      { id: 'plugins:read', label: '读取插件列表' },
+      { id: 'plugins:write', label: '安装/启用/卸载插件' },
     ],
   },
 ];
@@ -116,6 +118,9 @@ const HIGH_RISK_SCOPES = new Set([
   'backups:restore',
   'apikeys:read',
   'apikeys:write',
+  // 插件可以向前台与后台注入界面与行为，也能调用后端动作（如压缩数据库），
+  // 拿到写权限等于拿到「往站点里塞代码」的能力，与改设置同级。
+  'plugins:write',
 ]);
 
 /**
@@ -135,6 +140,10 @@ const ANONYMOUS_SCOPES = new Set([
   'comments:write',
   'settings:read',
   'analytics:write',
+  // 前台页面必须知道「哪些插件被启用了」才能渲染它们贡献的界面。
+  // 匿名分支只拿得到已启用插件的公开字段（见 modules/plugins/routes.js），
+  // 未安装的插件、插件配置、市场目录都不会下发。
+  'plugins:read',
 ]);
 
 /** 过滤掉不认识的 scope，避免把拼错的标签存进库。 */

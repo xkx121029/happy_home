@@ -2,6 +2,8 @@ import { useEffect, useMemo } from 'react';
 import { Outlet } from 'react-router-dom';
 import PublicHeader from '../components/PublicHeader';
 import PublicFooter from '../components/PublicFooter';
+import PluginSlot from '../plugins/PluginSlot';
+import { SLOTS } from '../plugins/slots';
 import { useSiteSettings } from '../state/SiteSettingsContext';
 import { sanitizeCss } from '../lib/sanitize';
 import { injectAnalytics, injectHtml, injectScript, injectStyle } from '../lib/injectCode';
@@ -64,11 +66,14 @@ export default function PublicLayout() {
 
   return (
     <div className="min-h-screen bg-bg text-fg flex flex-col">
+      {/* 插件插槽。没有已启用插件贡献内容时渲染出 null，不会留下空 div。 */}
+      <PluginSlot name={SLOTS.layoutTop} />
       <PublicHeader />
       <main className="flex-1 min-w-0">
         <Outlet />
       </main>
       <PublicFooter />
+      <PluginSlot name={SLOTS.layoutBottom} />
     </div>
   );
 }

@@ -50,6 +50,10 @@ export const SEOPage = wrap(() => import('../pages/SEO'));
 export const CustomCSSPage = wrap(() => import('../pages/CustomCSS'));
 export const SocialShareSettingsPage = wrap(() => import('../pages/SocialShare'));
 
+// ------------------------------------------------------------------ 后台扩展
+export const PluginsPage = wrap(() => import('../pages/Plugins'));
+export const PluginMarketPage = wrap(() => import('../pages/PluginMarket'));
+
 // ------------------------------------------------------------------ 后台系统
 export const UsersPage = wrap(() => import('../pages/Users'));
 export const UserEditorPage = wrap(() => import('../pages/UserEditor'));

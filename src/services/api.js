@@ -93,6 +93,9 @@ export const authAPI = {
   sendRegisterCode: (data) => apiRequest('/auth/send-register-code', { method: 'POST', body: data }),
   verify: (data) => apiRequest('/auth/verify', { method: 'POST', body: data }),
   resendVerification: (data) => apiRequest('/auth/resend-verification', { method: 'POST', body: data }),
+  // 一键进入后台（开发测试用）。后端只在 backend/.env 里设了 DEV_LOGIN=1 时才注册
+  // 这条路由，未开启时请求得到的是 404；前端也只在开发模式下渲染触发它的按钮。
+  devLogin: () => apiRequest('/auth/dev-login', { method: 'POST' }),
   getMe: () => apiRequest('/auth/me'),
 };
 
@@ -213,6 +216,10 @@ export const commentsAPI = {
   // 决定返回什么（匿名只看到已审核评论、提交走限流），所以这里只是语义化别名。
   getApprovedForPost: (postId) => apiRequest(`/posts/${postId}/comments`),
   submit: (data) => apiRequest('/comments', { method: 'POST', body: data }),
+  // 回复走的是同一个提交端点，差别只是 parentId。
+  // 之前前台回复调用的是 commentsAPI.reply，而这个方法**从来没有存在过** ——
+  // 点「提交回复」必然抛 TypeError，回复功能一直是坏的。
+  reply: (parentId, data) => apiRequest('/comments', { method: 'POST', body: { ...data, parentId } }),
   // 侧栏「最新评论」：已发布文章下的已审核评论
   getRecent: (limit = 5) => apiRequest(`/comments/recent?limit=${limit}`),
 };
@@ -288,6 +295,25 @@ export const apiKeysAPI = {
   revoke: (id) => apiRequest(`/api-keys/${id}/revoke`, { method: 'POST' }),
   rotate: (id) => apiRequest(`/api-keys/${id}/rotate`, { method: 'POST' }),
   remove: (id) => apiRequest(`/api-keys/${id}`, { method: 'DELETE' }),
+};
+
+// ------------------------------------------------------------------ 插件
+//
+// 插件代码随项目打包，这里管的是「安装状态」：装了哪些、开没开、各自的配置。
+// 市场目录（GET /plugins/market）同时包含内置条目与远端源拉到的条目，
+// 远端条目只用于展示与版本提示，不能安装 —— 本版本不下载也不执行任何外部代码。
+export const pluginsAPI = {
+  // 同一端点按身份返回不同内容：管理员拿到全部已安装插件（含停用的），
+  // 访客只拿到「已启用且影响前台」的插件，前台据此渲染插槽。
+  getAll: () => apiRequest('/plugins'),
+  getMarket: () => apiRequest('/plugins/market'),
+  install: (id) => apiRequest('/plugins', { method: 'POST', body: { id } }),
+  update: (id, data) => apiRequest(`/plugins/${id}`, { method: 'PUT', body: data }),
+  uninstall: (id) => apiRequest(`/plugins/${id}`, { method: 'DELETE' }),
+  // 插件声明的动作（压缩数据库、导出内容），由插件页按 actions 渲染按钮
+  runAction: (id, actionId) => apiRequest(`/plugins/${id}/actions/${actionId}`, { method: 'POST', body: {} }),
+  // 评论验证码的取题端点属于插件自有路由，只在插件启用时存在
+  getCaptchaChallenge: () => apiRequest('/plugins/comment-captcha/challenge'),
 };
 
 export { http };

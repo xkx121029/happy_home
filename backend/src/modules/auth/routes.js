@@ -4,7 +4,7 @@ const express = require('express');
 // 依赖全部通过参数注入（db 助手、jwt、密码封装、邮件、鉴权中间件），
 // 本模块不再 require server.js 或 db.js，避免循环依赖。
 module.exports = function createAuthRoutes(deps) {
-  const { getDb, saveDatabase, getSingle, uuidv4, dbHelpers, jwt, mailer, ok, fail, asyncHandler, password: passwordLib, checkLoginRate, recordLoginFailure, clearLoginFailures, requireAccess, ROLE_ANY } = deps;
+  const { config, getDb, saveDatabase, getSingle, uuidv4, dbHelpers, jwt, mailer, ok, fail, asyncHandler, password: passwordLib, checkLoginRate, recordLoginFailure, clearLoginFailures, requireAccess, ROLE_ANY, pluginHooks } = deps;
   const router = express.Router();
 
   router.post('/auth/send-register-code', asyncHandler(async (req, res) => {
@@ -109,6 +109,17 @@ module.exports = function createAuthRoutes(deps) {
       // 登录成功即清零，否则用户手滑几次之后再输对也会被锁
       clearLoginFailures(rateKey);
 
+      // 插件钩子：登录成功（「登录提醒」挂在这里）。
+      //
+      // 放在签发令牌之前、校验全过之后：钩子里的任何失败都不该让已经通过
+      // 校验的登录失败，所以这里不 try/catch 是错的 —— 见下。
+      try {
+        pluginHooks.emit('auth.loginSucceeded', { user, ip }, { req });
+      } catch (pluginError) {
+        // 提醒写不进去不是登录失败的理由，记一笔继续发令牌
+        console.error('登录插件钩子执行失败:', pluginError);
+      }
+
       // 有效期来自「安全」页的 sessionTimeout；未配置时沿用环境变量
       const token = jwt.sign(
         { id: user.id, username: user.username, role: user.role },
@@ -132,6 +143,56 @@ module.exports = function createAuthRoutes(deps) {
     }
   });
 
+  /**
+   * 一键进入后台 —— 仅开发测试用，供前端登录页上的那个按钮调用。
+   *
+   * 只在 backend/.env 里显式设置 DEV_LOGIN=1 时才注册这条路由：关掉开关之后
+   * 它不是一个「存在但拒绝」的端点，而是路由表里根本没有它，请求得到 404。
+   * 判断条件刻意不写成「非 production 就开放」——自托管常见的启动方式是
+   * 不带 NODE_ENV 的 `npm start`，那样线上会凭空多出一个免密的管理员入口。
+   *
+   * 它绕过了口令校验、登录失败限流，也不发 auth.loginSucceeded 钩子
+   * （否则每点一次按钮，「登录提醒」插件就会推一条通知）。
+   */
+  if (config.DEV_LOGIN) {
+    router.post('/auth/dev-login', (req, res) => {
+      try {
+        const db = getDb();
+        // 取最早创建的那个可用管理员：多管理员时结果稳定，不会每次换人
+        const user = getSingle(
+          db,
+          "SELECT * FROM users WHERE role = 'administrator' AND status = 'active' ORDER BY created_at ASC LIMIT 1"
+        );
+
+        if (!user) {
+          return fail(res, 404, '库里还没有可用的管理员账号，请先执行 npm run init-db');
+        }
+
+        const token = jwt.sign(
+          { id: user.id, username: user.username, role: user.role },
+          dbHelpers.getSettings().sessionTimeout
+        );
+
+        console.log(`[开发模式] 一键进入后台：${user.username}（该入口由 backend/.env 的 DEV_LOGIN=1 打开）`);
+
+        ok(res, {
+          message: '开发模式免密登录成功',
+          token,
+          user: {
+            id: user.id,
+            username: user.username,
+            email: user.email,
+            role: user.role,
+            status: user.status
+          }
+        });
+      } catch (error) {
+        console.error(error);
+        fail(res, 500, '服务器错误');
+      }
+    });
+  }
+
   router.post('/auth/register', asyncHandler(async (req, res) => {
     try {
       const { username, email, password, code } = req.body;
@@ -153,6 +214,10 @@ module.exports = function createAuthRoutes(deps) {
       if (passwordLib.isTooShort(password)) {
         return fail(res, 400, '密码长度至少6位');
       }
+
+      // 插件钩子：注册同样受密码策略约束。
+      // 放在验证码校验之前：密码本身不合格就没必要再查验证码，也少一次无用查询。
+      pluginHooks.emit('user.beforeSave', { username, password, mode: 'register' }, { req });
 
       const existingUser = getSingle(db, 'SELECT id FROM users WHERE username = ? OR email = ?', [username, email]);
       if (existingUser) {
@@ -196,6 +261,10 @@ module.exports = function createAuthRoutes(deps) {
         user: { id: newUserId, username, email, role, status: 'active' }
       });
     } catch (error) {
+      // 插件钩子抛出的可展示错误（如密码强度不足）按它自己的状态码返回
+      if (error.name === 'PluginError') {
+        return fail(res, error.status || 400, error.message);
+      }
       console.error(error);
       fail(res, 500, '服务器错误');
     }

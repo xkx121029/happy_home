@@ -198,6 +198,8 @@ Authorization: Bearer <token>
 | `smtp:write` | 测试 / 刷新 SMTP 配置 |
 | `backups:read` / `backups:write` / `backups:restore` | 下载 / 创建·删除 / 从备份恢复 |
 | `apikeys:read` / `apikeys:write` | 读取 / 创建·撤销密钥 |
+| `plugins:read` | 读取插件列表（匿名可用，但只拿到已启用的前台插件） |
+| `plugins:write` | 安装 / 启用·停用 / 卸载插件、执行插件动作 |
 
 另外有一个通配 scope **`admin`**，等价于全部权限。授予它需要二次确认。
 
@@ -353,6 +355,7 @@ GET /api/v1/api-keys/scopes
 | POST | `/auth/verify` | 匿名 | 校验注册验证码 |
 | POST | `/auth/resend-verification` | 匿名 | 重发验证邮件 |
 | GET | `/auth/me` | 已知 | 当前用户（`users:read`，**不接受密钥**） |
+| POST | `/auth/dev-login` | 匿名 | **仅开发模式**：免密签发管理员 JWT，需后端 `DEV_LOGIN=1` |
 
 > `auth/*` 不挂 `requireAccess` 的角色限制 —— 登录注册本来就该匿名可调。
 > 但 `/auth/me` 是按用户取信息，密钥没有用户身份，所以 `allowKey: false`。
@@ -373,6 +376,16 @@ GET /api/v1/api-keys/scopes
 ```
 
 > `username` 字段同时接受用户名与邮箱。
+
+**`POST /auth/dev-login`（仅开发模式）：**
+
+供前端登录页上的「一键进入后台」按钮调用，请求体为空。只有 `backend/.env` 里显式设置
+`DEV_LOGIN=1` 时这条路由才会被注册；未设置时请求得到 **404**（不是 403 —— 路由表里根本
+没有它）。它给最早创建的那个 `administrator` 账号签发 JWT，响应形状与 `/auth/login` 一致，
+但不校验口令、不计入登录失败限流、也不触发登录提醒插件。
+
+> 判断条件刻意不是「非 production 就开放」：自托管的常见启动方式是不带 `NODE_ENV` 的
+> `npm start`，那样线上会凭空多出一个免密的管理员入口。**生产环境不要设置 `DEV_LOGIN`。**
 
 ### 4.2 密码重置
 
@@ -677,6 +690,63 @@ GET /api/v1/api-keys/scopes
 | GET | `/api/health` | ❌ | 匿名 |
 | GET | `/feed.xml` | ❌ | 匿名 |
 | GET | `/sitemap.xml` | ❌ | 匿名 |
+
+### 4.18 插件
+
+| 方法 | 路径 | 认证 |
+|---|---|---|
+| GET | `/plugins` | 匿名（只读已启用的前台插件）/ `plugins:read` |
+| GET | `/plugins/market` | **管理员**（`plugins:read`） |
+| GET | `/plugins/:id` | **管理员**（`plugins:read`） |
+| POST | `/plugins` | **管理员**（`plugins:write`） |
+| PUT | `/plugins/:id` | **管理员**（`plugins:write`） |
+| DELETE | `/plugins/:id` | **管理员**（`plugins:write`） |
+| POST | `/plugins/:id/actions/:actionId` | **管理员**（`plugins:write`） |
+| GET | `/plugins/comment-captcha/challenge` | 匿名（插件启用时才有） |
+
+**这套端点管的是状态，不是代码。** 插件实现随程序发布
+（前端 `src/plugins/`，后端 `src/plugins/registry.js`），
+`POST /plugins` 只接受内置目录里存在的 `id`，请求体里的代码 / URL / 路径
+一律不参与执行。因此当前版本**不支持安装第三方插件**。
+
+`GET /plugins` 同一端点按身份返回不同内容：
+
+| 身份 | 返回 |
+|---|---|
+| 匿名 | 只有「已启用且影响前台」的插件，字段仅 `id` / `name` / `version` / `enabled` / `config` |
+| `plugins:read` | 已安装的全部插件（含停用的），带元数据、配置与可用动作 |
+
+插件配置按目录里的 schema 收敛：只接受声明过的键，数字夹到 `min`~`max`，
+`select` 只接受枚举值，未知键直接丢弃。
+
+`GET /plugins/market` 的响应：
+
+```json
+{
+  "success": true,
+  "data": {
+    "categories": [{ "id": "content", "label": "内容增强", "description": "..." }],
+    "plugins": [
+      {
+        "id": "reading-time", "name": "阅读时长", "version": "1.0.0",
+        "category": "content", "author": "HappyHome 官方", "icon": "Clock",
+        "surfaces": ["public"], "server": false, "recommended": true,
+        "description": "...", "detail": "...", "tags": ["文章"],
+        "settings": [{ "key": "wpm", "label": "每分钟阅读量", "type": "number", "min": 100, "max": 1000, "defaultValue": 300 }],
+        "actions": [],
+        "installable": true, "installed": false, "enabled": false,
+        "installedVersion": null, "updateAvailable": false, "latestVersion": null
+      }
+    ],
+    "source": { "url": "", "status": "not-configured", "message": "", "count": 0 }
+  }
+}
+```
+
+`source` 是远端市场源的状态。配置了 `pluginMarketSource`（设置 → 插件）之后，
+服务端会去拉一份 JSON 目录，但**只取元数据**：给内置插件提示有更新版本
+（代码随程序发布，升级程序本体才会生效），以及列出本程序不认识的条目
+（`installable: false`，不能安装）。拉到的内容永远不会被执行。
 
 ---
 

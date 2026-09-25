@@ -153,11 +153,30 @@ export function formatDuration(ms) {
   return `${hours} 小时 ${minutes % 60} 分`;
 }
 
+const CJK_CHAR = /[\u3400-\u4dbf\u4e00-\u9fff]/g;
+const LATIN_WORD = /[A-Za-z0-9][A-Za-z0-9'-]*/g;
+
 /**
- * 文章正文的预计阅读时长（按中文每分钟约 300 字估算）。
+ * 文章正文的预计阅读时长（分钟）。
+ *
+ * 中文按字、英文按词统计。英文一个词的平均阅读耗时约为中文一个字的 1.5 倍，
+ * 所以把词数乘 1.5 折算成「字」再统一除以速度 —— 只按 text.length 算的话，
+ * 一篇纯英文文章会被严重低估（原来就是这么算的）。
+ * 少于 20 字视为没什么可读的，返回 0 由调用方决定不显示。
+ *
+ * @param {string} html  正文 HTML
+ * @param {number} wpm   每分钟阅读量（字），默认 300
  */
-export function estimateReadingMinutes(html) {
-  if (!html) return 1;
-  const text = String(html).replace(/<[^>]*>/g, '');
-  return Math.max(1, Math.round(text.length / 300));
+export function estimateReadingMinutes(html, wpm = 300) {
+  const text = String(html || '')
+    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&[a-z#0-9]+;/gi, ' ');
+
+  const cjkCount = (text.match(CJK_CHAR) || []).length;
+  const wordCount = (text.match(LATIN_WORD) || []).length;
+  const units = cjkCount + wordCount * 1.5;
+  if (units < 20) return 0;
+
+  return Math.max(1, Math.round(units / (Number(wpm) || 300)));
 }

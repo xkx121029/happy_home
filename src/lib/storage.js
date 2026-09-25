@@ -14,6 +14,15 @@ export const STORAGE_KEYS = {
   currentUser: 'currentUser',
   theme: `${PREFIX}_theme`,
   tutorial: `${PREFIX}_tutorial`,
+  // 「站点公告条」插件用它记住访客关掉了哪一条公告。
+  // 存的是公告原文而不是一个布尔值：改了文案之后，之前关掉过的访客要重新看到。
+  announcementDismissed: `${PREFIX}_announcement_dismissed`,
+  // 「正文字号调节」插件的档位（百分比数字）
+  readerFontScale: `${PREFIX}_reader_font_scale`,
+  // 「继续上次阅读」插件的进度表：{ 'post:<id>': { percent, at } }
+  readingPositions: `${PREFIX}_reading_positions`,
+  // 「沉浸阅读」插件的开关（'1' / '0'）
+  focusMode: `${PREFIX}_focus_mode`,
 };
 
 // 自定义 CSS / JS / 头尾代码与社交分享设置原来也存在这里，但设置页写的是数据库 ——

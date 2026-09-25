@@ -3,6 +3,7 @@ import {
   FileText,
   Mail,
   MessageSquare,
+  Puzzle,
   Server,
   Settings as SettingsIcon,
   Shield,
@@ -159,6 +160,24 @@ export const SETTINGS_TABS = [
       { key: 'smtpPass', label: 'SMTP 密码', type: 'password', placeholder: '输入密码' },
       { key: 'smtpSecure', label: '启用 SSL/TLS', type: 'toggle', defaultValue: false },
       { key: 'smtpFrom', label: '发件人地址', type: 'email', placeholder: 'no-reply@yourdomain.com' },
+    ],
+  },
+
+  {
+    id: 'plugins',
+    label: '插件',
+    icon: Puzzle,
+    description: '插件市场源',
+    fields: [
+      {
+        key: 'pluginMarketSource',
+        label: '插件市场源地址',
+        type: 'url',
+        placeholder: 'https://example.com/happyhome-plugins.json',
+        hint:
+          '可选。指向一份 JSON 目录（数组，或 { "plugins": [...] }），用来获取版本信息与额外条目。' +
+          '拉取的是元数据，本程序不会下载或执行其中的任何代码；留空则市场只显示内置插件。',
+      },
     ],
   },
 ];
