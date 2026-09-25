@@ -1,14 +1,20 @@
 #!/usr/bin/env node
 /**
- * 防回潮护栏：禁止 src/ 里再出现调色板类名与 dark: 颜色变体。
+ * 防回潮护栏：禁止 app/ 里再出现调色板类名与 dark: 颜色变体，
+ * 并要求 v-html 只绑定已净化的变量。
  *
  * 阶段 3 把全站约 1500 处硬编码颜色换成语义 token 之后，必须有东西挡住下一次
  * 「顺手写个 bg-gray-100」—— 否则过两周又会长回原样，而且这次是长在 token
  * 之上，更难拆。用独立脚本而不是 ESLint no-restricted-syntax，是因为
  * className={`...`} 里的类名在 AST 上是 TemplateElement，选择器写起来很脆。
  *
- * 检查范围只到 className 属性值内部，所以 alert 文案、注释、CustomCSS 里的
+ * 检查范围只到类名属性值内部，所以 alert 文案、注释、CustomCSS 里的
  * CSS 示例文本都不会被误报。
+ *
+ * 批次 1 起扫描根从 src/ 换成 app/（新 Nuxt 应用），属性名同时认 React 的
+ * className 与 Vue 的 class / :class / v-bind:class —— :class 的值是 JS 表达式，
+ * 因此额外抽一遍字符串字面量，才能覆盖 {'bg-gray-100': active} 这类写法。
+ * 旧的 src/ 只剩迁移期兼容层（纯 re-export），本脚本不再扫它。
  *
  * 用法：npm run check:tokens
  */
@@ -16,10 +22,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const SRC = path.resolve(process.cwd(), 'src');
+const SRC = path.resolve(process.cwd(), 'app');
 
-/** 主题定义自身必须能写调色板值，豁免。 */
-const EXEMPT = new Set(['src/theme/palettes.js', 'src/theme/apply.js', 'src/theme/tokens.css']);
+/** 主题定义自身必须能写调色板值，豁免。运行时的 CSS 变量也定义在 tokens.css。 */
+const EXEMPT = new Set([
+  'app/theme/palettes.js',
+  'app/theme/apply.js',
+  'app/assets/css/tokens.css',
+]);
 
 const PALETTE_UTILS = 'bg|text|border|divide|ring|from|via|to|fill|stroke|decoration|placeholder|outline|caret|shadow|accent';
 const PALETTE_NAMES =
