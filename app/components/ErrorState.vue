@@ -16,6 +16,8 @@ defineEmits(['retry', 'goHome']);
 
 const containerClass = computed(() => (props.fullPage ? 'min-h-screen flex items-center justify-center p-4' : 'py-12 px-4'));
 const detail = computed(() => props.error?.stack || props.error?.message || String(props.error || ''));
+// 模板表达式里不能写 import.meta，提到这里
+const isDev = import.meta.dev;
 </script>
 
 <template>
@@ -29,7 +31,7 @@ const detail = computed(() => props.error?.stack || props.error?.message || Stri
       <p class="text-muted mb-6">{{ message }}</p>
 
       <div
-        v-if="showDetails && import.meta.dev && error"
+        v-if="showDetails && isDev && error"
         class="mb-6 text-left bg-surface-2 rounded-lg p-4 max-h-40 overflow-auto"
       >
         <p class="text-xs font-mono text-danger break-all">{{ detail }}</p>

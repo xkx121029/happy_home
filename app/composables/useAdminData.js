@@ -1,6 +1,6 @@
 import {
   postsAPI, pagesAPI, usersAPI, categoriesAPI, tagsAPI,
-  menusAPI, widgetsAPI, mediaAPI, commentsAPI,
+  menusAPI, widgetsAPI, mediaAPI, commentsAPI, backupsAPI,
 } from '~/services/api';
 
 /**
@@ -22,6 +22,7 @@ const menus = useState('admin-menus', () => []);
 const widgets = useState('admin-widgets', () => []);
 const mediaItems = useState('admin-media', () => []);
 const comments = useState('admin-comments', () => []);
+const backups = useState('admin-backups', () => []);
 const loading = useState('admin-loading', () => false);
 const loaded = useState('admin-loaded', () => false);
 
@@ -200,11 +201,19 @@ export function useAdminData() {
     },
   };
 
+  /** 备份列表来自后端目录扫描，单独拉取。 */
+  async function loadBackups() {
+    const response = await backupsAPI.getAll();
+    backups.value = response.data || [];
+    return response;
+  }
+
   return {
-    posts, pages, users, categories, tags, menus, widgets, mediaItems, comments,
+    posts, pages, users, categories, tags, menus, widgets, mediaItems, comments, backups,
     loading, loaded,
     loadAllData,
     ensureLoaded,
+    loadBackups,
     postsCrud, pagesCrud, categoriesCrud, tagsCrud, usersCrud,
     mediaCrud, commentsCrud, menusCrud, widgetsCrud,
   };

@@ -27,7 +27,7 @@ const containerClass = computed(() => (props.fullPage ? 'min-h-screen flex items
       <p class="text-muted mb-6">{{ message }}</p>
 
       <button
-        v-if="$attrs.onAction"
+        v-if="$attrs.onAction && actionLabel"
         type="button"
         class="inline-flex items-center gap-2 px-6 py-3 bg-accent hover:bg-accent-700 text-accent-fg rounded-xl font-medium transition-colors"
         @click="$emit('action')"
