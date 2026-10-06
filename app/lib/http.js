@@ -8,7 +8,7 @@
  *     队列永远不会被真正消费
  * 现在能力与实现都收敛在这里，services/api.js 只负责声明路径与方法。
  */
-import { API_BASE_URL, API_UNVERSIONED_URL, REQUEST_TIMEOUT } from './env';
+import { REQUEST_TIMEOUT } from './env';
 import { STORAGE_KEYS, readRaw, remove } from './storage';
 
 /**
@@ -26,11 +26,36 @@ export class ApiError extends Error {
   }
 }
 
-// token 缓存在模块内，避免每次都读 localStorage
+/*
+ * 基址由 Nuxt 插件（app/plugins/00.http.ts）在应用装配时注入：
+ *   服务端  backendOrigin + /api/v1（内网直连，fetch 需要绝对地址）
+ *   浏览器  /api/v1（同源相对路径，开发由 devProxy 转发，生产由 nginx 反代）
+ *
+ * 本文件保持框架无关，不 import 任何 Nuxt API —— admin 页、插件组件都直接用它。
+ */
+let configuredBase = null;
+let configuredUnversionedBase = null;
+
+export function configureHttpBase({ base, unversionedBase }) {
+  configuredBase = base || null;
+  configuredUnversionedBase = unversionedBase || configuredUnversionedBase || null;
+}
+
+function resolveBase(unversioned) {
+  if (unversioned) {
+    return configuredUnversionedBase || '/api';
+  }
+  return configuredBase || '/api/v1';
+}
+
+// token 缓存在模块内，避免每次都读 localStorage。
+// 服务端没有 localStorage：SSR 发出的请求一律匿名，这正好与「公开页 SSR
+// 一律匿名请求（后端对匿名只给已发布内容）」的约定一致。
 let authToken = null;
 
 export function setAuthToken(token) {
   authToken = token || null;
+  if (typeof localStorage === 'undefined') return;
   if (token) {
     localStorage.setItem(STORAGE_KEYS.authToken, token);
   } else {
@@ -39,7 +64,7 @@ export function setAuthToken(token) {
 }
 
 export function getAuthToken() {
-  if (!authToken) {
+  if (!authToken && typeof localStorage !== 'undefined') {
     authToken = readRaw(STORAGE_KEYS.authToken, null);
   }
   return authToken;
@@ -90,7 +115,7 @@ async function rawRequest(
   }
 
   // 存活探针这类端点刻意不版本化，走不带版本号的基址
-  const base = unversioned ? API_UNVERSIONED_URL : API_BASE_URL;
+  const base = resolveBase(unversioned);
 
   try {
     const response = await fetch(`${base}${endpoint}`, {

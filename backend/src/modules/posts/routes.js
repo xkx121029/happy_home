@@ -107,6 +107,8 @@ module.exports = function createPostsRoutes(deps) {
   router.get('/posts/:id', requireAccess('posts:read', { roles: ROLE_CONTENT, anonymous: true }), (req, res) => {
     try {
       const db = getDb();
+      // 只按 id 查。posts 表没有 slug 列（pages 才有）；旧版前台里
+      // `p.slug === id` 是永假比较，slug 访问从来没有真正可用过。
       // 公开层级只能读已发布的：草稿直接当作「不存在」，而不是 403 ——
       // 403 会暴露「这个 id 确实有一篇草稿」这一事实。
       const post =

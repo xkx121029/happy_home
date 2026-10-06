@@ -38,6 +38,10 @@ const NUXT_GLOBALS = Object.fromEntries(
     'withDefaults', 'useSlots', 'useAttrs',
     // Pinia
     'defineStore', 'storeToRefs', 'acceptHMRUpdate',
+    // 项目 composables（app/composables/ 自动导入，与框架 API 同一机制）
+    'useSiteSettings', 'usePlugins', 'usePluginConfig', 'useAuth', 'useSanitize',
+    'useMenus', 'useWidgets', 'useCategories', 'useTags', 'useUsedCategories',
+    'usePublishedPostsIndex', 'usePublicSeo', 'useRichTextEffect',
   ].map((name) => [name, 'readonly'])
 )
 

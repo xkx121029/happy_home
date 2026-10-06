@@ -1,4 +1,5 @@
 import DOMPurify from 'dompurify';
+import { ALLOWED_TAGS, ALLOWED_ATTR, FORBID_TAGS, FORBID_ATTR } from './sanitizePolicy';
 
 /**
  * HTML / CSS 净化 —— 全站唯一入口。
@@ -8,32 +9,12 @@ import DOMPurify from 'dompurify';
  * on* 事件属性。黑名单天然会漏（漏掉的标签、属性、协议、畸形嵌套都能绕过），
  * 而且它没处理 style 里的 url()、SVG 内的 script 等变体。
  * 这里改用 DOMPurify 的白名单实现。
+ *
+ * 本文件是**客户端**实现：dompurify 依赖浏览器 DOM，在 Node 下 sanitize 是
+ * undefined（批次 1 实测确认）。SSR 页面走 Nuxt 插件注入的同名实现
+ * （app/plugins/sanitize.server.js，用 sanitize-html），标签与属性白名单
+ * 两边共用 sanitizePolicy.js，保证 SSR HTML 与 hydration 后一致。
  */
-
-// 富文本编辑器会产出的标签集合；DOMPurify 默认白名单已覆盖大部分，
-// 这里显式放开表格、代码块与媒体相关的标签，避免正常内容被误删。
-const ALLOWED_TAGS = [
-  'p', 'br', 'hr', 'span', 'div',
-  'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
-  'strong', 'b', 'em', 'i', 'u', 's', 'del', 'ins', 'mark', 'sub', 'sup', 'small',
-  'ul', 'ol', 'li', 'dl', 'dt', 'dd',
-  'blockquote', 'pre', 'code', 'kbd', 'samp',
-  'a', 'img', 'figure', 'figcaption',
-  'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption', 'colgroup', 'col',
-  'video', 'audio', 'source', 'iframe',
-];
-
-const ALLOWED_ATTR = [
-  'href', 'title', 'target', 'rel',
-  'src', 'alt', 'width', 'height', 'loading',
-  'class', 'id', 'colspan', 'rowspan', 'start', 'reversed',
-  'controls', 'poster', 'allowfullscreen', 'frameborder', 'allow',
-];
-
-const FORBID_TAGS = [
-  'script', 'style', 'form', 'input', 'button', 'select', 'textarea',
-  'object', 'embed', 'link', 'meta', 'base',
-];
 
 export function sanitizeHtml(dirty) {
   if (!dirty) return '';
@@ -42,7 +23,7 @@ export function sanitizeHtml(dirty) {
     ALLOWED_ATTR,
     ALLOW_DATA_ATTR: false,
     FORBID_TAGS,
-    FORBID_ATTR: ['onerror', 'onload', 'onclick', 'style', 'formaction', 'srcdoc'],
+    FORBID_ATTR,
   });
 }
 

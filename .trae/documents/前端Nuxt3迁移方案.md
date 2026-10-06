@@ -74,6 +74,19 @@ routeRules: {
 - `config/settings.js` **推迟到批次 4**：它 import 了 `lucide-react` 的图标组件，本身不是框架无关代码 —— 图标要用哪种约定（名字字符串还是 `lucide-vue-next` 组件）属于设置页自己的决定，放在批次 4 与该页一起定，避免现在凭空发明一套映射再改一遍。
 - `lib/env.js` 暂时保留 `import.meta.env` 读法：它是 `lib/http.js` 的依赖，而 http.js 在批次 2 才改 `$fetch` + `useRuntimeConfig()`；现在就改成 runtimeConfig 会让旧构建读到 `undefined`。批次 2 数据层改完之后这个文件就没有消费者了。
 
+**批次 2 的实现记录与偏离**：
+
+- **数据层没用 `$fetch.create`**：保留了自研 `app/lib/http.js`（同构 fetch + AbortController 超时 + GET 重试 + ApiError），由 `app/plugins/00.http.js` 按运行端注入基址（服务端 `backendOrigin + /api/v1`，浏览器 `/api/v1`）。语义与方案等价（SSR 匿名、401 清 token、GET 重试 300/900ms），改动面小一个数量级；`env.js` 的 `import.meta.env` 读法已改为整体兜底（Nitro 服务端构建没有该对象，直接链式取值会在模块加载时抛错）。
+- **状态层用 `useState` composables 而不是 Pinia**：`useSiteSettings` / `usePlugins` / `useAuth` 都是「useAsyncData(共享 key) + 派生 computed」的薄封装，Nuxt 按 key 去重天然共享。`@pinia/nuxt` 仍在依赖里，批次 3+ 不需要就不引。
+- **`app/plugins/` 是 Nuxt 插件扫描目录**，里面的文件会被替换成插件虚拟模块，不能当普通模块 import；插件注册表与插槽名真源因此放在 **`app/plugin-system/`**（`registry.js` + `slots.js`），30 个插件组件放在 **`app/components/plugins/<分类>/*.vue`**（.vue 编译产物带 default export，放 plugins/ 下会被误注册成 Nitro 插件）。
+- **净化同构**：白名单抽到 `app/lib/sanitizePolicy.js`；服务端 `app/plugins/sanitize.server.js`（sanitize-html，纯 JS 无 DOM）、客户端 `app/plugins/sanitize.client.js`（DOMPurify），各自由 `.server`/`.client` 后缀保证只进对应构建，经 `nuxtApp.provide` 注入、`useSanitize()` 取用。实测确认 `nuxtApp.vueApp.provide` 不会挂到 `$xxx`，必须用 `nuxtApp.provide`。
+- **SEO 插件的 SSR 化仍在批次 6**：批次 2 全部插件贡献统一 `<ClientOnly>` 包裹（含 structured-data），本批先用 `usePublicSeo` 在服务端输出 title/description/og/twitter/robots/canonical/站长验证，JSON-LD 由客户端插件注入。
+- **插件组件提前翻完**（原计划部分在批次 6）：公开页插槽需要全部 30 个前端插件组件，一次翻完避免半可用状态。`related-posts` / `post-navigation` / `keyboard-shortcuts` 需要的「已发布文章索引」由 `usePublishedPostsIndex` 分页拉取（匿名 `?all=1` 是 403），DataContext 全量预加载债务仍留批次 6 收尾。
+- **顺手修掉的既有问题（本批）**：
+  1. `PublicHeader` 菜单永远为空（读 `localStorage['happyhome_menus']`，全仓库无人写入）→ 改从 menus API 取（匿名可读），导航链接进入 SSR 首屏；
+  2. 前台文章列表页不读 URL query —— 侧栏搜索 / 分类 / 标签部件用 `?search=` / `?category=` / `?tag=` 链过去等于什么都没发生 → 列表页现在从 query 取值并跟随变化；
+  3. 旧版详情页 `posts.find(p => p.id === id || p.slug === id)` 里的 slug 分支是永假死代码（posts 表没有 slug 列，只有 pages 有）→ `[id].vue` 只按 id 取；后端 `GET /posts/:id` 维持 id-only 并补了注释说明。曾尝试给后端加 slug 匹配，实测 500（无该列）后撤销，改以注释记录真相。
+
 批次 2 至 6 期间按路径分流灰度（`/admin`、`/login` → 旧 dist；公开页 → Nitro），批次 7 整站切换。迁移窗口内冻结非必要功能改动，hotfix 在 `main` 打后 rebase。
 
 ## 批次拆分
@@ -84,7 +97,7 @@ routeRules: {
 |---|---|---|---|
 | **0** | 骨架 | `nuxt.config.ts`、routeRules、`app.vue`、两套 layout、`/api` 代理 | `dev` 起得来；`nuxt build` 后 `.output/server/index.mjs` 可启动 |
 | **1** | 框架无关层平移 ✅ | `lib/`、`utils/permissions.js`、`services/api.js`、`theme/`、`plugins/slots.js`、`styles/`（`config/settings.js` 见下方说明，挪到批次 4） | node 侧断言纯函数：调色对比度推导、permissions、`sanitizeCss`、`diff` |
-| **2** | 前台 4 页 SSR | `PublicLayout/Header/Footer`、`SidebarWidgets` 及 6 种部件、正文与评论渲染、`useSeoMeta`、isomorphic 净化 | `curl` 首屏 HTML 断言：菜单链接、`<title>`、og、JSON-LD、正文非空。**此批后可灰度上线** |
+| **2** | 前台 4 页 SSR ✅ | `PublicLayout/Header/Footer`、`SidebarWidgets` 及 6 种部件、正文与评论渲染、`useSeoMeta`、isomorphic 净化 | `curl` 首屏 HTML 断言：菜单链接、`<title>`、og、JSON-LD、正文非空。**此批后可灰度上线** |
 | **3** | 认证 + 后台外壳 | Login/Forgot/Unauthorized/404、`AdminLayout` 及全局组件（Notification/Modal/ErrorBoundary 等价物）、auth store、middleware 替代 `guards.jsx` | 登录、401 跳转、角色限制（`RequireRole` 等价物） |
 | **4** | 设置与外观 | Dashboard、Analytics、Notifications、Help、Settings、Themes、SEO、CustomCSS、SocialShare | 换肤即时生效；自定义 CSS/JS 注入与首屏不闪 |
 | **5** | 内容线 | Posts、PostEditor + **RichTextEditor**、Pages、PageEditor、Revisions、Media、Comments | 编辑器光标 / 撤销 / 粘贴 / 插入链接图片回归 |
