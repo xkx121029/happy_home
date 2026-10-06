@@ -70,10 +70,142 @@ export function useAdminData() {
     return loadPromise;
   }
 
+  // ---------------------------------------------------------------- CRUD 工厂
+  // 与旧 DataContext 的语义一致：create 前插、update 原位替换、delete 过滤删除。
+  const listRef = {
+    posts, pages, users, categories, tags, menus, widgets, mediaItems, comments,
+  };
+
+  function crud(api, key) {
+    const list = listRef[key];
+    return {
+      getAll: async (params) => {
+        const response = await api.getAll(params);
+        list.value = response.data || [];
+        return response;
+      },
+      create: async (data) => {
+        const response = await api.create(data);
+        list.value = [response.data, ...list.value];
+        return response;
+      },
+      update: async (id, data) => {
+        const response = await api.update(id, data);
+        list.value = list.value.map((item) => (item.id === id ? response.data : item));
+        return response;
+      },
+      delete: async (id) => {
+        const response = await api.delete(id);
+        list.value = list.value.filter((item) => item.id !== id);
+        return response;
+      },
+    };
+  }
+
+  const postsCrud = crud(postsAPI, 'posts');
+  const pagesCrud = crud(pagesAPI, 'pages');
+  const categoriesCrud = crud(categoriesAPI, 'categories');
+  const tagsCrud = crud(tagsAPI, 'tags');
+  const usersCrud = crud(usersAPI, 'users');
+
+  // 无通用 CRUD 的实体单独补
+  const mediaCrud = {
+    getAll: async () => {
+      const response = await mediaAPI.getAll();
+      mediaItems.value = response.data || [];
+      return response;
+    },
+    create: async (data) => {
+      const response = await mediaAPI.create(data);
+      mediaItems.value = [response.data, ...mediaItems.value];
+      return response;
+    },
+    delete: async (id) => {
+      const response = await mediaAPI.delete(id);
+      mediaItems.value = mediaItems.value.filter((item) => item.id !== id);
+      return response;
+    },
+  };
+
+  const commentsCrud = {
+    getAll: async (params) => {
+      const response = await commentsAPI.getAll(params);
+      comments.value = response.data || [];
+      return response;
+    },
+    create: async (data) => {
+      const response = await commentsAPI.create(data);
+      comments.value = [response.data, ...comments.value];
+      return response;
+    },
+    updateStatus: async (id, status) => {
+      const response = await commentsAPI.updateStatus(id, status);
+      comments.value = comments.value.map((item) => (item.id === id ? response.data : item));
+      return response;
+    },
+    delete: async (id) => {
+      const response = await commentsAPI.delete(id);
+      comments.value = comments.value.filter((item) => item.id !== id);
+      return response;
+    },
+  };
+
+  const menusCrud = {
+    getAll: async () => {
+      const response = await menusAPI.getAll();
+      menus.value = response.data || [];
+      return response;
+    },
+    create: async (data) => {
+      const response = await menusAPI.create(data);
+      menus.value = [response.data, ...menus.value];
+      return response;
+    },
+    update: async (id, data) => {
+      const response = await menusAPI.update(id, data);
+      menus.value = menus.value.map((item) => (item.id === id ? response.data : item));
+      return response;
+    },
+    delete: async (id) => {
+      const response = await menusAPI.delete(id);
+      menus.value = menus.value.filter((item) => item.id !== id);
+      return response;
+    },
+  };
+
+  const widgetsCrud = {
+    getAll: async () => {
+      const response = await widgetsAPI.getAll();
+      widgets.value = response.data || [];
+      return response;
+    },
+    update: async (id, data) => {
+      const response = await widgetsAPI.update(id, data);
+      widgets.value = widgets.value.map((item) => (item.id === id ? response.data : item));
+      return response;
+    },
+    create: async (data) => {
+      const response = await widgetsAPI.create(data);
+      widgets.value = [response.data, ...widgets.value];
+      return response;
+    },
+    delete: async (id) => {
+      const response = await widgetsAPI.delete(id);
+      widgets.value = widgets.value.filter((item) => item.id !== id);
+      return response;
+    },
+    reorder: async (orderedIds) => {
+      await widgetsAPI.reorder(orderedIds);
+      await widgetsCrud.getAll();
+    },
+  };
+
   return {
     posts, pages, users, categories, tags, menus, widgets, mediaItems, comments,
     loading, loaded,
     loadAllData,
     ensureLoaded,
+    postsCrud, pagesCrud, categoriesCrud, tagsCrud, usersCrud,
+    mediaCrud, commentsCrud, menusCrud, widgetsCrud,
   };
 }
