@@ -42,6 +42,7 @@ const NUXT_GLOBALS = Object.fromEntries(
     'useSiteSettings', 'usePlugins', 'usePluginConfig', 'useAuth', 'useSanitize',
     'useMenus', 'useWidgets', 'useCategories', 'useTags', 'useUsedCategories',
     'usePublishedPostsIndex', 'usePublicSeo', 'useRichTextEffect',
+    'useTheme', 'useResource', 'useNotifications', 'useModal', 'useToast', 'useNetwork',
   ].map((name) => [name, 'readonly'])
 )
 

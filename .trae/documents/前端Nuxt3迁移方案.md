@@ -87,6 +87,15 @@ routeRules: {
   2. 前台文章列表页不读 URL query —— 侧栏搜索 / 分类 / 标签部件用 `?search=` / `?category=` / `?tag=` 链过去等于什么都没发生 → 列表页现在从 query 取值并跟随变化；
   3. 旧版详情页 `posts.find(p => p.id === id || p.slug === id)` 里的 slug 分支是永假死代码（posts 表没有 slug 列，只有 pages 有）→ `[id].vue` 只按 id 取；后端 `GET /posts/:id` 维持 id-only 并补了注释说明。曾尝试给后端加 slug 匹配，实测 500（无该列）后撤销，改以注释记录真相。
 
+**批次 3 的实现记录**：
+
+- 鉴权守卫是**全局 middleware**（`app/middleware/auth.global.js`，只拦 `/admin/**`），替代逐页 `definePageMeta`；未登录跳 `/login?redirect=<来路>`，登录成功后回去路。auth bootstrap 在 `auth.client.js` 插件里 await 完成，middleware 运行时 initializing 必为 false。角色限制（旧 RequireRole）留到批次 5/6 各编辑页按需实现（页面里判断 `user.role` 即可）。
+- `useResource` 是旧 hooks/useResource.js 的同构翻译（签名一致），纯客户端实现（后台 ssr:false）；后台页面的翻译就是机械替换。
+- Modal/Toast/LoadingState/ErrorState/EmptyState/PasswordStrength 均按旧实现翻译；旧 PasswordStrength 用了调色板类名（bg-red-500 等，在 src/ 里被 token 护栏豁免），翻译时改成语义 token。
+- ThemeContext → `useTheme`（useState + 内联脚本已设好的 data-theme 沿用 + 手动选择持久化 + 未选时跟随系统，监听器模块级只注册一次）。
+- routes/paths.js 纯数据复制到 `app/routes/paths.js`（src/ 副本批次 7 随 src/ 删除）。
+- 实测：未登录访问 /admin → 拦截到 /login?redirect=/admin；DEV_LOGIN 一键登录 → 落在 /admin，顶栏（搜索/主题切换/通知轮询 99+ 徽标/用户与角色）与五组侧边栏齐全；退出弹确认框 → 回登录页；未知路由 → error.vue 404。
+
 批次 2 至 6 期间按路径分流灰度（`/admin`、`/login` → 旧 dist；公开页 → Nitro），批次 7 整站切换。迁移窗口内冻结非必要功能改动，hotfix 在 `main` 打后 rebase。
 
 ## 批次拆分
@@ -98,7 +107,7 @@ routeRules: {
 | **0** | 骨架 | `nuxt.config.ts`、routeRules、`app.vue`、两套 layout、`/api` 代理 | `dev` 起得来；`nuxt build` 后 `.output/server/index.mjs` 可启动 |
 | **1** | 框架无关层平移 ✅ | `lib/`、`utils/permissions.js`、`services/api.js`、`theme/`、`plugins/slots.js`、`styles/`（`config/settings.js` 见下方说明，挪到批次 4） | node 侧断言纯函数：调色对比度推导、permissions、`sanitizeCss`、`diff` |
 | **2** | 前台 4 页 SSR ✅ | `PublicLayout/Header/Footer`、`SidebarWidgets` 及 6 种部件、正文与评论渲染、`useSeoMeta`、isomorphic 净化 | `curl` 首屏 HTML 断言：菜单链接、`<title>`、og、JSON-LD、正文非空。**此批后可灰度上线** |
-| **3** | 认证 + 后台外壳 | Login/Forgot/Unauthorized/404、`AdminLayout` 及全局组件（Notification/Modal/ErrorBoundary 等价物）、auth store、middleware 替代 `guards.jsx` | 登录、401 跳转、角色限制（`RequireRole` 等价物） |
+| **3** | 认证 + 后台外壳 ✅ | Login/Forgot/Unauthorized/404、`AdminLayout` 及全局组件（Notification/Modal/ErrorBoundary 等价物）、auth store、middleware 替代 `guards.jsx` | 登录、401 跳转、角色限制（`RequireRole` 等价物） |
 | **4** | 设置与外观 | Dashboard、Analytics、Notifications、Help、Settings、Themes、SEO、CustomCSS、SocialShare | 换肤即时生效；自定义 CSS/JS 注入与首屏不闪 |
 | **5** | 内容线 | Posts、PostEditor + **RichTextEditor**、Pages、PageEditor、Revisions、Media、Comments | 编辑器光标 / 撤销 / 粘贴 / 插入链接图片回归 |
 | **6** | 结构 + 系统 + 插件 | Categories/Tags/Menus/Widgets、Users/Roles/Backup/ApiKeys、Plugins/Market；**39 插件逐项回归**；拆掉 `useAdminData` | 插件回归清单；`DataContext` 全量预加载债务在此批偿还 |
