@@ -249,8 +249,8 @@ const roleLabel = computed(
       title="确认退出"
       message="确定要退出登录吗？"
       type="confirm"
+      :on-confirm="confirmLogout"
       @close="logoutConfirm = false"
-      @confirm="confirmLogout"
     />
   </header>
 </template>

@@ -49,6 +49,13 @@ export default defineNuxtConfig({
 
   modules: ['@pinia/nuxt'],
 
+  /*
+   * 组件自动导入不做目录名前缀（components/ui/Input.vue 直接叫 <Input>）。
+   * 名字冲突靠命名约定规避（ui/ 下的原语都是单词名且全局唯一），
+   * 换来的是后台页面从 React 翻译时调用点几乎不用改写。
+   */
+  components: [{ path: '~/components', pathPrefix: false }],
+
   // 样式入口沿用旧链路的文件（main.css 里 @import 了 src/styles/*），
   // 单一真源，批次 7 删除 src/ 时只需把两条 @import 改成相对路径。
   css: ['~/assets/css/main.css'],

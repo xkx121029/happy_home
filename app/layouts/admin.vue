@@ -7,7 +7,12 @@
  * （输入框失焦、状态丢失）；布局路由从机制上消除这类问题。
  *
  * 认证守卫由 auth.global.js 承担（/admin/** 未登录一律去登录页）。
+ * 后台实体数据全量预加载（useAdminData，批次 6 拆掉），布局挂载时触发一次。
  */
+import { useAdminData } from '~/composables/useAdminData';
+
+const { ensureLoaded } = useAdminData();
+onMounted(() => ensureLoaded());
 </script>
 
 <template>

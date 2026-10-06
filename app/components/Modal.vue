@@ -17,9 +17,10 @@ const props = defineProps({
   confirmText: { type: String, default: '确定' },
   cancelText: { type: String, default: '取消' },
   showCancel: { type: Boolean, default: true },
+  onConfirm: { type: Function, default: null },
 });
 
-const emit = defineEmits(['close', 'confirm']);
+const emit = defineEmits(['close']);
 
 const TONES = {
   info: { icon: Info, wrap: 'bg-info/12', icon_: 'text-info' },
@@ -107,7 +108,7 @@ onBeforeUnmount(() => {
           :class="type === 'error'
             ? 'bg-danger text-danger-fg hover:opacity-90'
             : 'bg-accent text-accent-fg hover:bg-accent-700'"
-          @click="emit('confirm')"
+          @click="props.onConfirm?.(); emit('close')"
         >
           {{ confirmText }}
         </button>
