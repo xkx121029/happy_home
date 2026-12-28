@@ -1,10 +1,10 @@
 {
   "tool": "happy_home agent audit",
-  "generatedAt": "2026-12-28T12:41:00.194Z",
-  "score": 100,
+  "generatedAt": "2026-12-28T13:04:14.459Z",
+  "score": 95,
   "summary": {
-    "pass": 10,
-    "warn": 0,
+    "pass": 9,
+    "warn": 1,
     "fail": 0
   },
   "checks": [
@@ -48,9 +48,14 @@
     {
       "id": "secret-hygiene",
       "name": "凭据卫生（已跟踪文件）",
-      "status": "pass",
-      "detail": "未发现明文默认口令或 JWT 密钥",
-      "findings": []
+      "status": "warn",
+      "detail": ".workbuddy-ai/state/backlog.json:66 默认管理员口令字面量；.workbuddy-ai/state/insights/review-2026-12-26T07-47-18-986Z.json:14 默认管理员口令字面量；.workbuddy-ai/state/insights/review-2026-12-26T07-47-32-427Z.json:14 默认管理员口令字面量；backend/rust/src/config.rs:17 已知弱默认 JWT 密钥兜底（带启动告警，生产须设 JWT_SECRET）",
+      "findings": [
+        ".workbuddy-ai/state/backlog.json:66 默认管理员口令字面量",
+        ".workbuddy-ai/state/insights/review-2026-12-26T07-47-18-986Z.json:14 默认管理员口令字面量",
+        ".workbuddy-ai/state/insights/review-2026-12-26T07-47-32-427Z.json:14 默认管理员口令字面量",
+        "backend/rust/src/config.rs:17 已知弱默认 JWT 密钥兜底（带启动告警，生产须设 JWT_SECRET）"
+      ]
     },
     {
       "id": "stub-scan",
