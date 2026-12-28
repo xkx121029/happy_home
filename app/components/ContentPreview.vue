@@ -1,8 +1,6 @@
 <script setup>
-/**
- * 内容预览浮层。预览内容先过白名单净化再渲染。
- */
-import { X } from 'lucide-vue-next';
+import { Eye } from 'lucide-vue-next';
+import Dialog from '~/components/ui/Dialog.vue';
 import { useSanitize } from '~/composables/useSanitize';
 
 const props = defineProps({
@@ -12,38 +10,30 @@ const props = defineProps({
 });
 
 defineEmits(['close']);
-
 const { html: sanitizeHtml } = useSanitize();
 const sanitizedContent = computed(() => sanitizeHtml(props.content));
 </script>
 
 <template>
-  <div class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-6">
-    <div class="bg-surface rounded-xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col">
-      <div class="flex items-center justify-between p-4 border-b border-line">
-        <h2 class="text-lg font-semibold text-fg">内容预览</h2>
-        <button type="button" class="p-2 hover:bg-surface-2 rounded-lg transition-colors" @click="$emit('close')">
-          <X class="w-5 h-5 text-muted" />
-        </button>
-      </div>
-
-      <div class="flex-1 overflow-auto">
-        <article v-if="type === 'article'" class="p-8">
-          <h1 class="text-3xl font-bold text-fg mb-6">{{ title || '无标题' }}</h1>
-          <!-- eslint-disable-next-line vue/no-v-html —— sanitizedContent 已过白名单净化 -->
-          <div class="rich-text max-w-none" v-html="sanitizedContent" />
-        </article>
-
-        <div v-else-if="type === 'page'" class="p-8">
-          <h1 class="text-3xl font-bold text-fg mb-6">{{ title || '无标题' }}</h1>
-          <!-- eslint-disable-next-line vue/no-v-html —— sanitizedContent 已过白名单净化 -->
-          <div class="rich-text max-w-none" v-html="sanitizedContent" />
+  <Dialog open size="lg" title="内容预览" @close="$emit('close')">
+    <template #header>
+      <div class="flex items-center gap-2.5">
+        <span class="grid h-8 w-8 place-items-center rounded-lg bg-accent/10 text-accent"><Eye class="h-4 w-4" /></span>
+        <div>
+          <h2 class="text-base font-semibold text-fg">内容预览</h2>
+          <p class="text-xs text-muted">{{ type === 'page' ? '独立页面' : '文章详情' }} · 仅预览当前编辑内容</p>
         </div>
       </div>
+    </template>
 
-      <div class="p-4 border-t border-line bg-bg">
-        <p class="text-sm text-muted text-center">这是内容预览，实际发布后可能会有所不同</p>
-      </div>
-    </div>
-  </div>
+    <article class="mx-auto max-w-3xl">
+      <h1 class="text-balance text-2xl font-semibold leading-tight tracking-tight text-fg sm:text-3xl">{{ title || '无标题' }}</h1>
+      <!-- eslint-disable-next-line vue/no-v-html —— sanitizedContent 已过白名单净化 -->
+      <div class="rich-text mt-7" v-html="sanitizedContent" />
+    </article>
+
+    <template #footer>
+      <p class="text-center text-xs text-muted">预览已按全站排版与净化规则渲染，发布后的实际效果以线上页面为准</p>
+    </template>
+  </Dialog>
 </template>

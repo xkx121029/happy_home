@@ -1,32 +1,48 @@
 import { settingsAPI } from '~/services/api';
+import { useAuthStore } from '~/stores/auth';
 
 /**
- * 站点设置 —— 全站共享，且要作用到 <head> 与 CSS 变量上。
+ * 站点设置共享数据源。
  *
- * 数据经 useAsyncData('settings') 获取：SSR 首屏就带在 payload 里，
- * 客户端不会二次请求；同 key 的调用点共享同一份数据（Nuxt 按 key 去重）。
- *
- * 同一个端点，后端按身份决定返回哪些键：访客拿前台白名单（主题、
- * 自定义代码、统计 ID 都在里面），管理员拿全量。
+ * - SSR 首屏与客户端共享 useAsyncData 缓存（同 key 去重）；
+ * - 登录状态或 token 存在与否改变时自动重新拉取，避免访客从公开页 SPA 进入后台后
+ *   仍复用「仅含公开白名单键」的旧设置对象；
+ * - 同时导出 update 与历史调用名 updateSettings（此前 5 个设置页因此运行时崩溃）。
  */
 export function useSiteSettings() {
+  const authStore = useAuthStore();
+  const route = useRoute();
+  // 公开 SSR 页始终使用匿名设置快照；只有进入后台 SPA 且已登录时才需要
+  // 重新拉取含后台字段的全量设置，避免 hydration 期间数据集合切换引发 DOM 不一致。
+  const needsAdminSettings = computed(
+    () => import.meta.client && authStore.isAuthenticated && route.path.startsWith('/admin')
+  );
+
   const { data, status, error, refresh } = useAsyncData(
     'settings',
     async () => {
       const res = await settingsAPI.getAll();
       return res?.data || {};
     },
-    { default: () => ({}) }
+    {
+      default: () => ({}),
+      watch: [needsAdminSettings],
+    }
   );
 
-  /** 后台设置页保存后用它把新值写回共享状态，不必整站 refetch。 */
   async function update(patch) {
     const res = await settingsAPI.update(patch);
     const next = res?.data || {};
-    // 写回共享实例：所有引用同一 key 的组件立即看到新值
-    data.value = next;
+    data.value = { ...data.value, ...patch, ...next };
     return res;
   }
 
-  return { settings: data, isLoading: computed(() => status.value === 'pending'), error, refresh, update };
+  return {
+    settings: data,
+    isLoading: computed(() => status.value === 'pending'),
+    error,
+    refresh,
+    update,
+    updateSettings: update,
+  };
 }

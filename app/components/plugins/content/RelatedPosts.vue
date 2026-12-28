@@ -16,12 +16,13 @@ const related = computed(() => {
   const post = props.post;
   if (!post) return [];
 
-  const ownTags = new Set(post.tags || []);
+  const ownTags = new Set(Array.isArray(post.tags) ? post.tags : []);
   const others = posts.value.filter((item) => item.id !== post.id && item.status !== 'draft');
 
   const score = (item) => {
     if (config.by === 'recent') return 0;
-    const shared = (item.tags || []).filter((tag) => ownTags.has(tag)).length;
+    const itemTags = Array.isArray(item.tags) ? item.tags : [];
+    const shared = itemTags.filter((tag) => ownTags.has(tag)).length;
     // 分类匹配只是「同一主题」的弱信号，所以权重远低于标签重合
     const sameCategory = item.category && item.category === post.category ? 1 : 0;
     if (config.by === 'category') return sameCategory * 10 + shared;

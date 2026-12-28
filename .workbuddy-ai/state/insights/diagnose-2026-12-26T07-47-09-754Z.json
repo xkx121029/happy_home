@@ -1,0 +1,23 @@
+{
+  "verdict": "DIAGNOSED",
+  "hypotheses": [
+    {
+      "id": "AG-011-login-alert",
+      "level": "known-issue",
+      "confidence": 0.92,
+      "rootCause": "登录提醒插件按进程内 seen_login_ips 对 (user scope, IP) 去重；同一后端进程在已记录该 IP 后再次登录不再写新通知",
+      "evidence": "backend/rust/src/plugins/mod.rs:run_login_alert（seen_login_ips 命中即 return Ok(())）；backlog AG-011",
+      "suggestions": [
+        "使用全新后端进程 + 全新 DB_PATH 重跑契约冒烟（node scripts/agent.mjs gates --only smoke）",
+        "CI 中 quality 与 api-contract 为独立 job，不受影响"
+      ]
+    }
+  ],
+  "reasoning": "基于失败日志与项目已知问题知识库（含 AG-010 / AG-011 与沙箱护栏）的模式归因",
+  "meta": {
+    "capability": "diagnose",
+    "mode": "local-heuristic",
+    "model": null,
+    "generatedAt": "2026-12-26T07:47:09.747Z"
+  }
+}

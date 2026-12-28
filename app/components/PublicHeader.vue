@@ -1,134 +1,224 @@
 <script setup>
-/**
- * 前台页头。
- *
- * 菜单数据从 menus API 取（匿名可读）。旧版读的是 localStorage['happyhome_menus']，
- * 而全仓库没有任何一处写这个键 —— 菜单永远是空的。这是迁移方案里记录的
- * 既有 bug，本组件是它的修复点；修复同时让导航链接进入 SSR 首屏 HTML。
- */
-import { Home, FileText, User, Search, Menu, X, LogIn, ChevronDown, ExternalLink, FolderOpen, Tag, Link as LinkIcon } from 'lucide-vue-next';
+import {
+  FileText, Search, Menu, X, ExternalLink, FolderOpen, Tag,
+  Link as LinkIcon, Sun, Moon, LayoutDashboard, LogIn, House,
+} from 'lucide-vue-next';
 import { useMenus } from '~/composables/useMenus';
+import { useSiteSettings } from '~/composables/useSiteSettings';
+import { useAuth } from '~/composables/useAuth';
+import { useTheme } from '~/composables/useTheme';
+import AppLink from '~/components/AppLink.vue';
+import { sanitizeNavigationUrl } from '~/lib/navigation';
 
 const route = useRoute();
 const { headerMenu } = useMenus();
+const { settings } = useSiteSettings();
+const { isAuthenticated } = useAuth();
+const { isDark, toggleTheme } = useTheme();
 
 const mobileMenuOpen = ref(false);
+const menuButtonRef = ref(null);
+const mobilePanelRef = ref(null);
 
-// 路由变化时收起移动端菜单，否则跳转后菜单还挂着
-watch(() => route.path, () => {
-  mobileMenuOpen.value = false;
-});
+const siteName = computed(() => settings.value?.siteName || 'HappyHome');
 
-// 从菜单项过滤启用的项目
+// enabled 缺省视为启用（数据库早期菜单项可能没有显式写 enabled 字段）
 const enabledItems = computed(() => {
   const menu = headerMenu.value;
-  if (!menu || !menu.items) return [];
-  return menu.items.filter((item) => item.enabled).sort((a, b) => a.order - b.order);
+  if (!Array.isArray(menu?.items)) return [];
+  return menu.items
+    .filter((item) => item.enabled !== false)
+    .slice()
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 });
 
 const navItems = [
-  { path: '/', label: '首页', icon: Home },
-  { path: '/posts', label: '文章', icon: FileText },
+  { id: 'default-home', path: '/', label: '首页', icon: House },
+  { id: 'default-posts', path: '/posts', label: '文章', icon: FileText },
 ];
 
 const typeIcon = { custom: LinkIcon, post: FileText, page: FileText, category: FolderOpen, tag: Tag };
+
+function isCurrent(url) {
+  if (!url || typeof url !== 'string' || !url.startsWith('/')) return false;
+  if (url === '/') return route.path === '/';
+  const base = url.split('?')[0];
+  return route.path === base || (base !== '/' && route.path.startsWith(`${base}/`));
+}
+
+function closeMobile(returnFocus = false) {
+  mobileMenuOpen.value = false;
+  if (returnFocus) nextTick(() => menuButtonRef.value?.focus());
+}
+
+function handleKeydown(event) {
+  if (event.key === 'Escape' && mobileMenuOpen.value) closeMobile(true);
+  // 按 / 快速搜索：输入态不抢占，避免影响评论、搜索框等正常输入
+  if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+  const el = event.target;
+  const tag = el?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el?.isContentEditable) return;
+  event.preventDefault();
+  if (route.path === '/posts') {
+    document.getElementById('posts-search-input')?.focus();
+  } else {
+    navigateTo({ path: '/posts', query: { focus: 'search' } });
+  }
+}
+
+function handleResize() {
+  if (window.innerWidth >= 768 && mobileMenuOpen.value) closeMobile(false);
+}
+
+watch(() => route.fullPath, () => closeMobile(false));
+
+onMounted(() => {
+  document.addEventListener('keydown', handleKeydown);
+  window.addEventListener('resize', handleResize, { passive: true });
+});
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', handleKeydown);
+  window.removeEventListener('resize', handleResize);
+});
 </script>
 
 <template>
-  <header class="bg-surface shadow-sm sticky top-0 z-50">
-    <div class="max-w-6xl mx-auto px-6">
-      <div class="flex items-center justify-between h-16">
-        <NuxtLink to="/" class="flex items-center gap-2">
-          <div class="w-8 h-8 bg-accent rounded-lg flex items-center justify-center">
-            <span class="text-accent-fg font-bold text-sm">H</span>
-          </div>
-          <span class="text-xl font-bold text-fg">HappyHome</span>
+  <header class="hh-no-print sticky top-0 z-40 border-b border-line/75 bg-bg/85 backdrop-blur-xl">
+    <div class="container-public">
+      <div class="flex h-[4.25rem] items-center justify-between gap-4">
+        <NuxtLink to="/" class="group flex min-w-0 items-center gap-3 rounded-lg py-1 pr-2">
+          <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent text-accent-fg shadow-xs transition-transform duration-200 ease-entry group-hover:-rotate-3">
+            <House class="h-5 w-5" stroke-width="2.2" aria-hidden="true" />
+          </span>
+          <span class="truncate text-[17px] font-semibold tracking-tight text-fg">{{ siteName }}</span>
         </NuxtLink>
 
-        <nav class="hidden md:flex items-center gap-6">
-          <template v-if="enabledItems.length > 0">
-            <NuxtLink
+        <nav aria-label="主导航" class="hidden items-center gap-1 md:flex">
+          <template v-if="enabledItems.length">
+            <AppLink
               v-for="item in enabledItems"
               :key="item.id"
-              :to="item.url"
+              :to="sanitizeNavigationUrl(item.url)"
               :target="item.target"
-              class="flex items-center gap-2 font-medium transition-colors"
-              :class="route.path === item.url ? 'text-accent' : 'text-muted hover:text-fg'"
+              :aria-current="isCurrent(item.url) ? 'page' : undefined"
+              class="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150"
+              :class="isCurrent(item.url) ? 'bg-accent/10 text-accent' : 'text-muted hover:bg-surface-2/80 hover:text-fg'"
             >
-              <component :is="typeIcon[item.type]" class="w-4 h-4" />
               <span>{{ item.title }}</span>
-              <ExternalLink v-if="item.target === '_blank'" class="w-3 h-3" />
-            </NuxtLink>
+              <ExternalLink v-if="item.target === '_blank'" class="h-3 w-3 opacity-70" aria-hidden="true" />
+            </AppLink>
           </template>
           <template v-else>
             <NuxtLink
               v-for="item in navItems"
-              :key="item.path"
+              :key="item.id"
               :to="item.path"
-              class="flex items-center gap-2 font-medium transition-colors"
-              :class="route.path === item.path ? 'text-accent' : 'text-muted hover:text-fg'"
+              :aria-current="isCurrent(item.path) ? 'page' : undefined"
+              class="rounded-lg px-3.5 py-2 text-sm font-medium transition-colors duration-150"
+              :class="isCurrent(item.path) ? 'bg-accent/10 text-accent' : 'text-muted hover:bg-surface-2/80 hover:text-fg'"
             >
-              <component :is="item.icon" class="w-4 h-4" />
-              <span>{{ item.label }}</span>
+              {{ item.label }}
             </NuxtLink>
           </template>
         </nav>
 
-        <div class="flex items-center gap-4">
+        <div class="flex shrink-0 items-center gap-1 sm:gap-1.5">
           <NuxtLink
-            to="/login"
-            class="px-4 py-2 bg-accent text-accent-fg rounded-lg font-medium hover:bg-accent-700 transition-colors flex items-center gap-2"
+            :to="{ path: '/posts', query: { focus: 'search' } }"
+            class="grid h-10 w-10 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+            aria-label="搜索文章"
+            title="搜索文章（/）"
           >
-            <LogIn class="w-4 h-4" />
-            <span class="hidden sm:inline">登录/注册</span>
+            <Search class="h-5 w-5 text-muted" aria-hidden="true" />
+          </NuxtLink>
+          <button
+            type="button"
+            class="grid h-10 w-10 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+            :aria-label="isDark ? '切换到亮色模式' : '切换到暗色模式'"
+            :title="isDark ? '切换到亮色模式' : '切换到暗色模式'"
+            @click="toggleTheme"
+          >
+            <Sun v-if="isDark" class="h-5 w-5" />
+            <Moon v-else class="h-5 w-5" />
+          </button>
+
+          <NuxtLink
+            v-if="isAuthenticated"
+            to="/admin"
+            class="ml-1 hidden h-9 items-center gap-2 rounded-lg bg-accent px-3.5 text-sm font-medium text-accent-fg shadow-xs transition-colors hover:bg-accent-700 sm:inline-flex"
+          >
+            <LayoutDashboard class="h-4 w-4" aria-hidden="true" />
+            <span>控制台</span>
+          </NuxtLink>
+          <NuxtLink
+            v-else
+            to="/login"
+            class="ml-1 hidden h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 text-sm font-medium text-fg transition-colors hover:border-line-strong hover:bg-surface-2 sm:inline-flex"
+          >
+            <LogIn class="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+            <span>登录</span>
           </NuxtLink>
 
-          <button class="md:hidden p-2 text-muted hover:text-fg" @click="mobileMenuOpen = !mobileMenuOpen">
-            <X v-if="mobileMenuOpen" class="w-6 h-6" />
-            <Menu v-else class="w-6 h-6" />
+          <button
+            ref="menuButtonRef"
+            type="button"
+            class="ml-0.5 grid h-10 w-10 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg md:hidden"
+            aria-controls="public-mobile-nav"
+            :aria-expanded="mobileMenuOpen"
+            :aria-label="mobileMenuOpen ? '关闭导航菜单' : '打开导航菜单'"
+            @click="mobileMenuOpen = !mobileMenuOpen"
+          >
+            <X v-if="mobileMenuOpen" class="h-5 w-5" />
+            <Menu v-else class="h-5 w-5" />
           </button>
         </div>
       </div>
+    </div>
 
-      <div v-if="mobileMenuOpen" class="md:hidden bg-surface border-t border-line py-4">
-        <nav class="flex flex-col gap-2 px-4">
-          <template v-if="enabledItems.length > 0">
-            <NuxtLink
+    <Transition name="overlay-fade">
+      <div v-if="mobileMenuOpen" id="public-mobile-nav" ref="mobilePanelRef" class="border-t border-line bg-surface shadow-lg md:hidden">
+        <nav aria-label="移动端导航" class="container-public space-y-1 py-4">
+          <template v-if="enabledItems.length">
+            <AppLink
               v-for="item in enabledItems"
               :key="item.id"
-              :to="item.url"
+              :to="sanitizeNavigationUrl(item.url)"
               :target="item.target"
-              class="flex items-center gap-3 px-3 py-2 rounded-lg font-medium transition-colors"
-              :class="route.path === item.url ? 'bg-accent/12 text-accent' : 'text-muted hover:bg-surface-2'"
+              class="flex min-h-11 items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium"
+              :class="isCurrent(item.url) ? 'bg-accent/10 text-accent' : 'text-fg hover:bg-surface-2'"
             >
-              <component :is="typeIcon[item.type]" class="w-5 h-5" />
-              <span>{{ item.title }}</span>
-              <ExternalLink v-if="item.target === '_blank'" class="w-4 h-4" />
-            </NuxtLink>
+              <span class="flex items-center gap-3">
+                <component :is="typeIcon[item.type] || LinkIcon" class="h-4 w-4 text-muted" aria-hidden="true" />
+                {{ item.title }}
+              </span>
+              <ExternalLink v-if="item.target === '_blank'" class="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+            </AppLink>
           </template>
           <template v-else>
             <NuxtLink
               v-for="item in navItems"
-              :key="item.path"
+              :key="item.id"
               :to="item.path"
-              class="flex items-center gap-3 px-3 py-2 rounded-lg font-medium transition-colors"
-              :class="route.path === item.path ? 'bg-accent/12 text-accent' : 'text-muted hover:bg-surface-2'"
+              class="flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium"
+              :class="isCurrent(item.path) ? 'bg-accent/10 text-accent' : 'text-fg hover:bg-surface-2'"
             >
-              <component :is="item.icon" class="w-5 h-5" />
-              <span>{{ item.label }}</span>
+              <component :is="item.icon" class="h-4 w-4 text-muted" aria-hidden="true" />
+              {{ item.label }}
             </NuxtLink>
           </template>
 
-          <hr class="my-2 border-line" />
-          <NuxtLink
-            to="/login"
-            class="flex items-center justify-center gap-2 px-3 py-3 bg-accent text-accent-fg rounded-lg font-medium"
-          >
-            <LogIn class="w-5 h-5" />
-            <span>登录/注册</span>
-          </NuxtLink>
+          <div class="mt-3 border-t border-line pt-3 sm:hidden">
+            <NuxtLink
+              :to="isAuthenticated ? '/admin' : '/login'"
+              class="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-medium text-accent-fg"
+            >
+              <LayoutDashboard v-if="isAuthenticated" class="h-4 w-4" />
+              <LogIn v-else class="h-4 w-4" />
+              {{ isAuthenticated ? '进入控制台' : '登录 / 注册' }}
+            </NuxtLink>
+          </div>
         </nav>
       </div>
-    </div>
+    </Transition>
   </header>
 </template>

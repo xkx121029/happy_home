@@ -1,0 +1,50 @@
+{
+  "score": 95,
+  "scoreDelta": null,
+  "warns": [
+    {
+      "id": "secret-hygiene",
+      "name": "凭据卫生（已跟踪文件）",
+      "status": "warn",
+      "detail": "backend/src/config/index.js:12 已知弱默认 JWT 密钥兜底（带启动告警，生产须设 JWT_SECRET）",
+      "findings": [
+        "backend/src/config/index.js:12 已知弱默认 JWT 密钥兜底（带启动告警，生产须设 JWT_SECRET）"
+      ]
+    }
+  ],
+  "openItems": [
+    {
+      "id": "AG-009",
+      "title": "JWT 弱默认密钥兜底（双栈）",
+      "status": "open",
+      "owner": "reviewer",
+      "stage": "审查",
+      "evidence": "backend/src/config/index.js 与 backend/rust/src/config.rs 均以 DEFAULT_JWT_SECRET 兜底并打印启动告警；生产需显式设置 JWT_SECRET",
+      "acceptance": "后续可评估改为「未配置即拒绝启动」；当前由审计 secret-hygiene 持续告警"
+    }
+  ],
+  "risks": [
+    {
+      "level": "MEDIUM",
+      "title": "凭据卫生存在已知警告",
+      "evidence": "backend/src/config/index.js:12 已知弱默认 JWT 密钥兜底（带启动告警，生产须设 JWT_SECRET）"
+    },
+    {
+      "level": "LOW",
+      "title": "1 项治理缺口待闭环",
+      "evidence": "AG-009 JWT 弱默认密钥兜底（双栈）"
+    }
+  ],
+  "recommendations": [
+    "每次发布前跑 node scripts/agent.mjs gates --stage release --isolated",
+    "契约验收使用全新后端 + 全新 DB_PATH：node scripts/agent.mjs gates --only smoke",
+    "优先闭环：AG-009 JWT 弱默认密钥兜底（双栈）"
+  ],
+  "reasoning": "融合静态体检、backlog 与历史洞察快照，输出趋势与回潮告警",
+  "meta": {
+    "capability": "health",
+    "mode": "local-heuristic",
+    "model": null,
+    "generatedAt": "2026-12-26T07:58:17.974Z"
+  }
+}

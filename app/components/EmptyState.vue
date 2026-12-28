@@ -1,40 +1,34 @@
 <script setup>
-/**
- * 空状态组件。图标默认 FileQuestion，可传自定义图标组件。
- */
-import { FileQuestion, ChevronRight } from 'lucide-vue-next';
+import { FileQuestion, ArrowRight } from 'lucide-vue-next';
+import Button from '~/components/ui/Button.vue';
 
-const props = defineProps({
-  icon: { type: [Object, Function], default: FileQuestion },
+defineProps({
+  // Vue 对函数类型的 default 会按工厂函数调用，必须再包一层返回组件本身
+  icon: { type: [Object, Function], default: () => FileQuestion },
   title: { type: String, default: '暂无数据' },
   message: { type: String, default: '这里还没有任何内容' },
   actionLabel: { type: String, default: '' },
-  actionIcon: { type: [Object, Function], default: ChevronRight },
+  actionIcon: { type: [Object, Function], default: () => ArrowRight },
   fullPage: { type: Boolean, default: false },
+  compact: { type: Boolean, default: false },
 });
 
-const containerClass = computed(() => (props.fullPage ? 'min-h-screen flex items-center justify-center' : 'py-12'));
+defineEmits(['action']);
 </script>
 
 <template>
-  <div :class="containerClass">
-    <div class="text-center max-w-md mx-auto px-4">
-      <div class="w-24 h-24 mx-auto mb-6 bg-surface-2 rounded-full flex items-center justify-center">
-        <component :is="icon" class="w-12 h-12 text-muted" />
+  <div :class="fullPage ? 'flex min-h-[70vh] items-center justify-center' : compact ? 'py-8' : 'py-12 sm:py-16'">
+    <div class="mx-auto max-w-sm px-4 text-center">
+      <div class="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl border border-line bg-surface-2 text-muted">
+        <component :is="icon" class="h-5 w-5" aria-hidden="true" />
       </div>
-
-      <h3 class="text-lg font-semibold text-fg mb-2">{{ title }}</h3>
-      <p class="text-muted mb-6">{{ message }}</p>
-
-      <button
-        v-if="$attrs.onAction && actionLabel"
-        type="button"
-        class="inline-flex items-center gap-2 px-6 py-3 bg-accent hover:bg-accent-700 text-accent-fg rounded-xl font-medium transition-colors"
-        @click="$emit('action')"
-      >
-        <component :is="actionIcon" v-if="actionIcon" class="w-4 h-4" />
-        {{ actionLabel || '创建' }}
-      </button>
+      <h3 class="text-base font-semibold text-fg">{{ title }}</h3>
+      <p class="mt-1.5 text-sm leading-relaxed text-muted">{{ message }}</p>
+      <div v-if="actionLabel || $slots.action" class="mt-5 flex flex-wrap items-center justify-center gap-2">
+        <slot name="action">
+          <Button v-if="actionLabel" :icon-right="actionIcon" @click="$emit('action')">{{ actionLabel }}</Button>
+        </slot>
+      </div>
     </div>
   </div>
 </template>

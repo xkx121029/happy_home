@@ -1,76 +1,28 @@
 <script setup>
-/**
- * 无权限页。
- */
-import { AlertCircle, LogIn, Home, RefreshCw } from 'lucide-vue-next';
+import { ShieldAlert, LogIn, House } from 'lucide-vue-next';
+import Button from '~/components/ui/Button.vue';
 
 definePageMeta({ layout: 'auth' });
-
-const router = useRouter();
-
-const goHome = () => router.push('/');
-const goLogin = () => router.push('/login');
-const retry = () => window.location.reload();
 </script>
 
 <template>
-  <div class="bg-surface rounded-2xl shadow-xl overflow-hidden">
-    <div class="bg-danger px-8 py-10 text-center text-danger-fg">
-      <div class="w-20 h-20 bg-danger-fg/20 rounded-full flex items-center justify-center mx-auto mb-4">
-        <AlertCircle class="w-10 h-10" />
-      </div>
-      <h1 class="text-2xl font-bold mb-2">访问受限</h1>
-      <p class="text-danger-fg/80 text-sm">您需要登录才能访问此页面</p>
+  <div class="rounded-2xl border border-line bg-surface p-6 shadow-md sm:p-8">
+    <div class="grid h-12 w-12 place-items-center rounded-2xl bg-warning/14 text-warning">
+      <ShieldAlert class="h-6 w-6" aria-hidden="true" />
     </div>
+    <p class="mt-6 font-mono text-xs font-semibold tracking-widest text-warning">401 · UNAUTHORIZED</p>
+    <h1 class="mt-2 text-2xl font-semibold tracking-tight text-fg">需要更高的访问权限</h1>
+    <p class="mt-2 text-sm leading-relaxed text-muted">您的登录状态可能已过期，或当前角色没有访问该资源的权限。</p>
 
-    <div class="p-8">
-      <div class="text-center mb-6">
-        <h2 class="text-lg font-semibold text-fg mb-2">401 未授权</h2>
-        <p class="text-muted">您的登录状态已过期或您没有权限访问此页面。请重新登录以继续。</p>
-      </div>
+    <ul class="mt-5 space-y-1.5 rounded-xl bg-surface-2/70 p-4 text-xs text-muted">
+      <li>· 登录会话已过期或令牌已被撤销</li>
+      <li>· 当前账户角色不包含所需权限</li>
+      <li>· 请使用具有相应权限的账号重新登录</li>
+    </ul>
 
-      <div class="bg-warning/14 rounded-xl p-4 mb-6">
-        <div class="flex items-start gap-3">
-          <AlertCircle class="w-5 h-5 text-warning shrink-0 mt-0.5" />
-          <div>
-            <p class="text-sm font-medium text-warning">原因可能是：</p>
-            <ul class="text-xs text-warning mt-1 space-y-1">
-              <li>• 登录会话已过期</li>
-              <li>• Token无效或已被撤销</li>
-              <li>• 需要更高权限的用户角色</li>
-            </ul>
-          </div>
-        </div>
-      </div>
-
-      <div class="space-y-3">
-        <button
-          type="button"
-          class="w-full flex items-center justify-center gap-2 px-6 py-3 bg-danger text-danger-fg rounded-xl font-medium transition-colors"
-          @click="goLogin"
-        >
-          <LogIn class="w-4 h-4" />
-          立即登录
-        </button>
-
-        <button
-          type="button"
-          class="w-full flex items-center justify-center gap-2 px-6 py-3 bg-surface-2 hover:bg-line text-fg rounded-xl font-medium transition-colors"
-          @click="goHome"
-        >
-          <Home class="w-4 h-4" />
-          返回主页
-        </button>
-
-        <button
-          type="button"
-          class="w-full flex items-center justify-center gap-2 px-6 py-3 bg-transparent border border-line text-muted hover:bg-surface-2 rounded-xl font-medium transition-colors"
-          @click="retry"
-        >
-          <RefreshCw class="w-4 h-4" />
-          重新尝试
-        </button>
-      </div>
+    <div class="mt-6 flex flex-col gap-2.5 sm:flex-row">
+      <Button to="/login" class="flex-1" :icon-left="LogIn">重新登录</Button>
+      <Button to="/" variant="outline" :icon-left="House">返回首页</Button>
     </div>
   </div>
 </template>

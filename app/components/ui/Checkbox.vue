@@ -1,5 +1,6 @@
 <script setup>
-/** 复选框。传 label 时自动包一层可点击的 label。 */
+defineOptions({ inheritAttrs: false });
+
 defineProps({
   modelValue: { type: Boolean, default: false },
   label: { type: String, default: '' },
@@ -7,26 +8,29 @@ defineProps({
 });
 
 const emit = defineEmits(['update:modelValue']);
+const uid = useId();
+const checkboxId = computed(() => uid);
 </script>
 
 <template>
-  <label v-if="label" :for="id" class="inline-flex items-center gap-2 text-sm text-fg cursor-pointer">
+  <label v-if="label" :for="id || checkboxId" class="inline-flex min-h-8 cursor-pointer items-center gap-2.5 text-sm text-fg">
     <input
-      :id="id"
+      :id="id || checkboxId"
       type="checkbox"
       :checked="modelValue"
-      class="w-4 h-4 rounded border-line text-accent focus:ring-2 focus:ring-accent focus:ring-offset-0"
       v-bind="$attrs"
+      class="h-4 w-4 rounded border-line-strong accent-accent focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
       @change="emit('update:modelValue', $event.target.checked)"
     />
-    {{ label }}
+    <span>{{ label }}</span>
   </label>
   <input
     v-else
+    :id="id || undefined"
     type="checkbox"
     :checked="modelValue"
-    class="w-4 h-4 rounded border-line text-accent focus:ring-2 focus:ring-accent focus:ring-offset-0"
     v-bind="$attrs"
+    class="h-4 w-4 rounded border-line-strong accent-accent focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
     @change="emit('update:modelValue', $event.target.checked)"
   />
 </template>

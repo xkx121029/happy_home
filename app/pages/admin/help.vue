@@ -240,9 +240,9 @@ const helpCategories = [
 </script>
 
 <template>
-  <div class="p-6">
+  <div class="admin-container">
     <div class="mb-6">
-      <h1 class="text-2xl font-bold text-fg">帮助中心</h1>
+      <h1 class="text-2xl font-semibold tracking-tight text-fg">帮助中心</h1>
       <p class="text-muted mt-1">查找使用指南和常见问题解答</p>
     </div>
 

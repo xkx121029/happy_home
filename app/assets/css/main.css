@@ -5,7 +5,8 @@
    @layer 块与对应的 @tailwind 指令必须在同一个文件内，否则 Tailwind 会抛
    「@layer base is used but no matching @tailwind base directive is present」。
 
-   tokens.css / base.css 已在本目录，是真源。旧 React 应用通过
-   src/styles/* 的兼容层读同一份文件，样式仍然只有一个真源。 */
+   tokens.css / base.css 在本目录，是全站样式的唯一真源（批次 7 收口后
+   不再有旧 React 应用的兼容层转发）。 */
 @import './tokens.css';
 @import './base.css';
+@import './components.css';

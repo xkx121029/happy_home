@@ -1,0 +1,23 @@
+[package]
+name = "happyhome-api-rs"
+version = "1.0.0"
+edition = "2021"
+description = "HappyHome CMS RESTful API (Rust rewrite)"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["full"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["limit", "catch-panic"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+bcrypt = "0.17"
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+rand = "0.8"
+regex = "1"
+dotenvy = "0.15"
+native-tls = "0.2"
+base64 = "0.22"

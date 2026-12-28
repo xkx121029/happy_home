@@ -1,315 +1,166 @@
 <script setup>
-/**
- * 角色管理。
- *
- * 注意：自定义角色只存在本地 state，刷新即失 —— 与旧版一致。
- * 真正的权限模型（scope 目录）以后端 permissions.js 为准，
- * 这里的编辑只是给「前端入口展示」用，不影响任何 API 的授权判断。
- */
-import { Plus, Edit, Trash2, Shield, Users, Check, X, ChevronRight } from 'lucide-vue-next';
-import { roles as defaultRoles, getGroupedPermissions, getRolePermissionList } from '~/utils/permissions';
+import { Shield, Check, X, Users, ArrowRight, Lock, Info } from 'lucide-vue-next';
+import PageHeader from '~/components/ui/PageHeader.vue';
+import Card from '~/components/ui/Card.vue';
+import Button from '~/components/ui/Button.vue';
+import StatusBadge from '~/components/ui/StatusBadge.vue';
 
 definePageMeta({ layout: 'admin' });
 
-const roles = ref([...defaultRoles]);
-const selectedRole = ref(null);
-const isCreating = ref(false);
-const isEditing = ref(false);
-const newRole = ref({ name: '', description: '' });
-const editingPermissions = ref([]);
-const showDeleteConfirm = ref(null);
+/**
+ * 与后端 src/lib/permissions.js 和路由守卫严格对齐的角色矩阵。
+ *
+ * 后端按三组角色常量控制接口：
+ * - ROLE_ADMIN_ONLY = ['administrator']
+ * - ROLE_CONTENT    = ['administrator', 'editor', 'author']
+ * - ROLE_ANY        = 全部登录用户（contributor / subscriber 也在内，但只开放明确声明的接口）
+ *
+ * 因此前端不再提供「本地创建自定义角色、刷新即丢且不改变服务端权限」的假编辑。
+ */
+const systemRoles = [
+  {
+    id: 'administrator',
+    name: '管理员',
+    group: 'ROLE_ADMIN_ONLY + 全部内容权限',
+    tone: 'danger',
+    summary: '拥有系统最高控制权，可以管理用户、设置、备份、密钥与插件。',
+    allowed: ['文章 / 页面 / 媒体完整管理', '评论审核与修订回滚', '分类、标签、菜单、小工具', '用户与角色分配（仅管理员）', '系统设置与 SMTP 配置（仅管理员）', '数据库备份 / 恢复 / API 密钥（仅管理员）', '插件安装、启停与配置（仅管理员）'],
+    denied: [],
+  },
+  {
+    id: 'editor',
+    name: '编辑',
+    group: 'ROLE_CONTENT',
+    tone: 'accent',
+    summary: '负责日常内容生产与互动审核，不包含系统级配置权限。',
+    allowed: ['创建 / 修改 / 删除文章与页面', '媒体上传与删除', '分类、标签、菜单、小工具管理', '修订历史查看、对比与回滚', '评论读取、审核与删除', '读取统计数据与设置（脱敏）'],
+    denied: ['用户创建 / 编辑 / 删除', '修改系统设置与 SMTP', '备份创建 / 下载 / 恢复', 'API 密钥与插件管理'],
+  },
+  {
+    id: 'author',
+    name: '作者',
+    group: 'ROLE_CONTENT',
+    tone: 'success',
+    summary: '后端当前将作者归入内容角色组（ROLE_CONTENT），与编辑共享内容域接口权限。',
+    allowed: ['文章与页面创建 / 修改 / 删除', '媒体库读写', '分类、标签、菜单与小工具管理', '评论审核与修订回滚', '通知与本人资料'],
+    denied: ['用户与角色管理', '系统设置写入与备份恢复', 'API 密钥与插件安装管理'],
+    note: '注意：后端目前未在路由层限制「作者只能改本人文章」。若需严格归属隔离，需要后端补充 author_id 归属校验。',
+  },
+  {
+    id: 'contributor',
+    name: '贡献者',
+    group: 'ROLE_ANY（不含 ROLE_CONTENT）',
+    tone: 'warning',
+    summary: '属于已登录用户，但不在后端 ROLE_CONTENT 内容写权限组中。',
+    allowed: ['登录与查看个人通知', '提交评论（走评论开关与审核规则）', '读取公开文章 / 页面 / 分类 / 标签'],
+    denied: ['通过接口创建或修改文章 / 页面（POST/PUT /posts 要求 ROLE_CONTENT）', '媒体上传与评论审核', '系统设置 / 用户 / 备份 / 密钥管理'],
+  },
+  {
+    id: 'subscriber',
+    name: '订阅者',
+    group: 'ROLE_ANY（不含 ROLE_CONTENT）',
+    tone: 'neutral',
+    summary: '普通登录账号，主要用于评论互动与个人通知。',
+    allowed: ['登录与查看个人通知', '发表评论与回复', '浏览公开内容'],
+    denied: ['后台内容写入与审核', '媒体、菜单、小工具管理', '全部系统级管理接口'],
+  },
+];
 
-const groupedPermissions = getGroupedPermissions();
-
-const handleCreateRole = () => {
-  if (!newRole.value.name.trim()) return;
-
-  const roleId = newRole.value.name.toLowerCase().replace(/\s+/g, '_');
-  const customRole = {
-    id: roleId,
-    name: newRole.value.name,
-    description: newRole.value.description || '',
-    isSystem: false,
-    permissions: [],
-  };
-
-  roles.value = [...roles.value, customRole];
-  newRole.value = { name: '', description: '' };
-  isCreating.value = false;
-  selectedRole.value = customRole;
-};
-
-const handleDeleteRole = (roleId) => {
-  roles.value = roles.value.filter((r) => r.id !== roleId);
-  selectedRole.value = null;
-  showDeleteConfirm.value = null;
-};
-
-const handleSelectRole = (role) => {
-  selectedRole.value = role;
-  isEditing.value = false;
-  editingPermissions.value = [];
-};
-
-const handleEditPermissions = () => {
-  if (!selectedRole.value) return;
-  editingPermissions.value = getRolePermissionList(selectedRole.value.id);
-  isEditing.value = true;
-};
-
-const handleTogglePermission = (permKey) => {
-  if (editingPermissions.value.includes(permKey)) {
-    editingPermissions.value = editingPermissions.value.filter((p) => p !== permKey);
-  } else {
-    editingPermissions.value = [...editingPermissions.value, permKey];
-  }
-};
-
-const handleSelectAllInGroup = (resource) => {
-  const group = groupedPermissions[resource];
-  if (!group) return;
-
-  const allKeys = group.actions.map((a) => a.key);
-  const allSelected = allKeys.every((k) => editingPermissions.value.includes(k));
-
-  if (allSelected) {
-    editingPermissions.value = editingPermissions.value.filter((k) => !allKeys.includes(k));
-  } else {
-    const withoutGroup = editingPermissions.value.filter((k) => !allKeys.includes(k));
-    editingPermissions.value = [...withoutGroup, ...allKeys];
-  }
-};
-
-const handleSavePermissions = () => {
-  if (!selectedRole.value) return;
-
-  roles.value = roles.value.map((r) =>
-    r.id === selectedRole.value.id ? { ...r, permissions: editingPermissions.value } : r
-  );
-  selectedRole.value = { ...selectedRole.value, permissions: editingPermissions.value };
-  isEditing.value = false;
-};
-
-const getRolePermissions = (roleId) => {
-  const customRole = roles.value.find((r) => r.id === roleId);
-  if (customRole && customRole.permissions && customRole.permissions.length > 0) {
-    return customRole.permissions;
-  }
-  return getRolePermissionList(roleId);
-};
+const selectedId = ref('administrator');
+const selectedRole = computed(() => systemRoles.find((role) => role.id === selectedId.value) || systemRoles[0]);
 </script>
 
 <template>
-  <div class="p-6">
-    <div class="flex items-center justify-between mb-6">
+  <div class="admin-container">
+    <PageHeader
+      eyebrow="ACCESS CONTROL"
+      title="角色与权限边界"
+      description="展示后端当前实际执行的角色授权模型。角色本身由服务端固定定义，分配给用户后实时生效。"
+    >
+      <template #actions>
+        <Button to="/admin/users" :icon-left="Users">前往用户管理分配角色</Button>
+      </template>
+    </PageHeader>
+
+    <div class="mb-6 flex items-start gap-3 rounded-2xl border border-info/25 bg-info/10 p-4 text-sm leading-relaxed text-fg">
+      <Info class="mt-0.5 h-4 w-4 shrink-0 text-info" aria-hidden="true" />
       <div>
-        <h1 class="text-2xl font-bold text-fg">角色管理</h1>
-        <p class="text-muted mt-1">管理用户角色和权限</p>
-      </div>
-      <button
-        type="button"
-        class="px-4 py-2 bg-accent text-accent-fg rounded-lg font-medium hover:bg-accent-700 transition-colors flex items-center gap-2"
-        @click="isCreating = true"
-      >
-        <Plus class="w-4 h-4" />
-        新建角色
-      </button>
-    </div>
-
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <div class="bg-surface rounded-xl shadow-sm border border-line">
-        <div class="p-4 border-b border-line">
-          <h2 class="font-semibold text-fg flex items-center gap-2">
-            <Shield class="w-4 h-4" />
-            角色列表
-          </h2>
-        </div>
-        <div class="p-2">
-          <button
-            v-for="role in roles"
-            :key="role.id"
-            type="button"
-            class="w-full p-3 rounded-lg text-left flex items-center justify-between hover:bg-surface-2 transition-colors"
-            :class="selectedRole?.id === role.id && 'bg-accent/12'"
-            @click="handleSelectRole(role)"
-          >
-            <div>
-              <div class="font-medium text-fg flex items-center gap-2">
-                {{ role.name }}
-                <span v-if="role.isSystem" class="text-xs bg-surface-2 px-2 py-0.5 rounded text-muted">系统</span>
-              </div>
-              <div class="text-sm text-muted">{{ role.description }}</div>
-            </div>
-            <ChevronRight class="w-4 h-4 text-muted" />
-          </button>
-        </div>
-      </div>
-
-      <div class="lg:col-span-2">
-        <div v-if="isCreating" class="bg-surface rounded-xl shadow-sm border border-line p-6">
-          <h2 class="text-lg font-semibold text-fg mb-4">新建角色</h2>
-          <div class="space-y-4">
-            <div>
-              <label class="block text-sm font-medium text-fg mb-2">角色名称</label>
-              <input
-                v-model="newRole.name"
-                type="text"
-                placeholder="输入角色名称"
-                class="w-full px-4 py-2 border border-line rounded-lg bg-surface text-fg focus:outline-none focus:ring-2 focus:ring-accent"
-              />
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-fg mb-2">描述</label>
-              <input
-                v-model="newRole.description"
-                type="text"
-                placeholder="输入角色描述"
-                class="w-full px-4 py-2 border border-line rounded-lg bg-surface text-fg focus:outline-none focus:ring-2 focus:ring-accent"
-              />
-            </div>
-            <div class="flex gap-2">
-              <button
-                type="button"
-                class="px-4 py-2 bg-accent text-accent-fg rounded-lg font-medium hover:bg-accent-700 transition-colors"
-                @click="handleCreateRole"
-              >
-                创建
-              </button>
-              <button
-                type="button"
-                class="px-4 py-2 bg-surface-2 text-fg rounded-lg font-medium hover:bg-line transition-colors"
-                @click="isCreating = false"
-              >
-                取消
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div v-else-if="selectedRole" class="bg-surface rounded-xl shadow-sm border border-line">
-          <div class="p-4 border-b border-line flex items-center justify-between">
-            <div>
-              <h2 class="text-lg font-semibold text-fg flex items-center gap-2">
-                {{ selectedRole.name }}
-                <span v-if="selectedRole.isSystem" class="text-xs bg-surface-2 px-2 py-0.5 rounded text-muted">系统角色</span>
-              </h2>
-              <p class="text-sm text-muted">{{ selectedRole.description }}</p>
-            </div>
-            <div class="flex gap-2">
-              <button
-                v-if="!selectedRole.isSystem"
-                type="button"
-                class="p-2 text-danger hover:bg-danger/12 rounded-lg transition-colors"
-                @click="showDeleteConfirm = selectedRole.id"
-              >
-                <Trash2 class="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          <div class="p-4">
-            <div class="flex items-center justify-between mb-4">
-              <h3 class="font-medium text-fg">权限</h3>
-              <button
-                v-if="!selectedRole.isSystem && !isEditing"
-                type="button"
-                class="text-sm text-accent hover:text-accent"
-                @click="handleEditPermissions"
-              >
-                编辑权限
-              </button>
-            </div>
-
-            <div v-if="isEditing" class="space-y-4">
-              <div v-for="(group, resource) in groupedPermissions" :key="resource" class="border border-line rounded-lg p-4">
-                <div class="flex items-center justify-between mb-3">
-                  <h4 class="font-medium text-fg">{{ group.label }}</h4>
-                  <button type="button" class="text-xs text-accent hover:text-accent" @click="handleSelectAllInGroup(resource)">
-                    全选/取消
-                  </button>
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                  <label v-for="action in group.actions" :key="action.key" class="flex items-center gap-2 text-sm text-muted cursor-pointer">
-                    <input
-                      type="checkbox"
-                      :checked="editingPermissions.includes(action.key)"
-                      class="rounded border-line text-accent focus:ring-accent"
-                      @change="handleTogglePermission(action.key)"
-                    />
-                    {{ action.label }}
-                  </label>
-                </div>
-              </div>
-              <div class="flex gap-2 pt-4">
-                <button
-                  type="button"
-                  class="px-4 py-2 bg-accent text-accent-fg rounded-lg font-medium hover:bg-accent-700 transition-colors"
-                  @click="handleSavePermissions"
-                >
-                  保存
-                </button>
-                <button
-                  type="button"
-                  class="px-4 py-2 bg-surface-2 text-fg rounded-lg font-medium hover:bg-line transition-colors"
-                  @click="isEditing = false; editingPermissions = []"
-                >
-                  取消
-                </button>
-              </div>
-            </div>
-
-            <div v-else class="space-y-4">
-              <template v-for="(group, resource) in groupedPermissions" :key="resource">
-                <div
-                  v-if="group.actions.some((a) => getRolePermissions(selectedRole.id).includes(a.key))"
-                  class="border border-line rounded-lg p-4"
-                >
-                  <h4 class="font-medium text-fg mb-2">{{ group.label }}</h4>
-                  <div class="flex flex-wrap gap-2">
-                    <template v-for="action in group.actions" :key="action.key">
-                      <span
-                        v-if="getRolePermissions(selectedRole.id).includes(action.key)"
-                        class="px-2 py-1 bg-success/12 text-success text-sm rounded"
-                      >
-                        {{ action.label }}
-                      </span>
-                    </template>
-                  </div>
-                </div>
-              </template>
-            </div>
-          </div>
-        </div>
-
-        <div v-else class="bg-surface rounded-xl shadow-sm border border-line p-8 text-center">
-          <Users class="w-12 h-12 text-muted mx-auto mb-4" />
-          <p class="text-muted">选择一个角色查看详情</p>
-        </div>
+        <p class="font-medium">权限以服务端路由守卫为最终边界</p>
+        <p class="mt-1 text-xs text-muted">用户角色字段保存在数据库 users.role 中。API 密钥则使用独立的 scope 机制（如 <code class="font-mono text-fg">posts:read</code>），与用户角色互不混用，可在「API 密钥」页单独管理。</p>
       </div>
     </div>
 
-    <div v-if="showDeleteConfirm" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div class="bg-surface rounded-xl p-6 max-w-md w-full mx-4">
-        <h3 class="text-lg font-semibold text-fg mb-2">确认删除</h3>
-        <p class="text-muted mb-4">
-          确定要删除角色"{{ roles.find((r) => r.id === showDeleteConfirm)?.name }}"吗？此操作无法撤销。
-        </p>
-        <div class="flex gap-2">
-          <button
-            type="button"
-            class="flex-1 px-4 py-2 bg-danger text-danger-fg rounded-lg font-medium hover:bg-danger transition-colors"
-            @click="handleDeleteRole(showDeleteConfirm)"
-          >
-            删除
-          </button>
-          <button
-            type="button"
-            class="flex-1 px-4 py-2 bg-surface-2 text-fg rounded-lg font-medium hover:bg-line transition-colors"
-            @click="showDeleteConfirm = null"
-          >
-            取消
-          </button>
-        </div>
+    <div class="grid items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
+      <Card padding="sm" class="lg:sticky lg:top-20">
+        <ul class="space-y-1" aria-label="选择角色">
+          <li v-for="role in systemRoles" :key="role.id">
+            <button
+              type="button"
+              class="flex w-full items-center justify-between gap-3 rounded-xl px-3.5 py-3 text-left transition-colors"
+              :class="selectedId === role.id ? 'bg-accent/10 text-accent' : 'text-fg hover:bg-surface-2'"
+              :aria-pressed="selectedId === role.id"
+              @click="selectedId = role.id"
+            >
+              <span class="min-w-0">
+                <span class="block text-sm font-semibold">{{ role.name }}</span>
+                <span class="mt-0.5 block truncate font-mono text-[11px] text-muted">{{ role.id }}</span>
+              </span>
+              <StatusBadge :tone="role.tone">系统角色</StatusBadge>
+            </button>
+          </li>
+        </ul>
+      </Card>
+
+      <div class="min-w-0 space-y-5">
+        <Card>
+          <div class="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-5">
+            <div>
+              <div class="flex flex-wrap items-center gap-2.5">
+                <Shield class="h-5 w-5 text-accent" aria-hidden="true" />
+                <h2 class="text-lg font-semibold text-fg">{{ selectedRole.name }}</h2>
+                <code class="rounded-md bg-surface-2 px-2 py-0.5 font-mono text-xs text-muted">{{ selectedRole.id }}</code>
+              </div>
+              <p class="mt-2 max-w-2xl text-sm leading-relaxed text-muted">{{ selectedRole.summary }}</p>
+            </div>
+            <StatusBadge :tone="selectedRole.tone">{{ selectedRole.group }}</StatusBadge>
+          </div>
+
+          <div class="mt-6 grid gap-6 md:grid-cols-2">
+            <section aria-label="允许的操作">
+              <h3 class="mb-3 flex items-center gap-2 text-xs font-semibold tracking-wide text-success">
+                <Check class="h-4 w-4" />已授权能力
+              </h3>
+              <ul class="space-y-2.5">
+                <li v-for="item in selectedRole.allowed" :key="item" class="flex items-start gap-2.5 text-xs leading-relaxed text-fg">
+                  <Check class="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" /><span>{{ item }}</span>
+                </li>
+              </ul>
+            </section>
+
+            <section aria-label="受限操作">
+              <h3 class="mb-3 flex items-center gap-2 text-xs font-semibold tracking-wide text-muted">
+                <Lock class="h-3.5 w-3.5" />未授权操作（服务端返回 403）
+              </h3>
+              <ul v-if="selectedRole.denied.length" class="space-y-2.5">
+                <li v-for="item in selectedRole.denied" :key="item" class="flex items-start gap-2.5 text-xs leading-relaxed text-muted">
+                  <X class="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger" aria-hidden="true" /><span>{{ item }}</span>
+                </li>
+              </ul>
+              <p v-else class="rounded-xl bg-success/8 p-3 text-xs text-success">拥有所有系统与内容接口权限。</p>
+            </section>
+          </div>
+
+          <p v-if="selectedRole.note" class="mt-6 rounded-xl border border-warning/25 bg-warning/10 px-4 py-3 text-xs leading-relaxed text-warning">
+            {{ selectedRole.note }}
+          </p>
+
+          <template #footer>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <span class="text-xs text-muted">修改用户角色后立即写入数据库，无需刷新权限缓存</span>
+              <Button to="/admin/users" variant="outline" size="sm" :icon-right="ArrowRight">管理用户角色</Button>
+            </div>
+          </template>
+        </Card>
       </div>
     </div>
   </div>

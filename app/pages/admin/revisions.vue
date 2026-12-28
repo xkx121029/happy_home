@@ -1,4 +1,8 @@
 <script setup>
+import { usePostsStore } from '~/stores/posts';
+const postsStore = usePostsStore();
+const posts = ref([]);
+const ensureLoaded = () => Promise.all([postsStore.fetchPage({ page: 1, perPage: 100, lite: 1 }).then((res) => { posts.value = res?.data || []; })]);
 /**
  * 修订历史。快照由后端在保存文章时写（正文真的变了才记），
  * 这一页是只读的，只有回滚与删除两个写操作。
@@ -7,11 +11,8 @@
  * 左右两个格子，same/del 填左、same/add 填右 —— 两列天然逐行对齐。
  */
 import { History, RotateCcw, Trash2, GitCompare, Search, FileText, Loader2 } from 'lucide-vue-next';
-import { useAdminData } from '~/composables/useAdminData';
 import { useSiteSettings } from '~/composables/useSiteSettings';
 import { useModal, useToast } from '~/composables/useModal';
-import Modal from '~/components/Modal.vue';
-import Toast from '~/components/Toast.vue';
 import StatusBadge from '~/components/ui/StatusBadge.vue';
 import { revisionsAPI } from '~/services/api';
 import { formatDateTime } from '~/lib/format';
@@ -28,11 +29,11 @@ const STATUS_LABELS = {
   private: { text: '私密', tone: 'warning' },
 };
 
-const { posts, ensureLoaded } = useAdminData();
+
 const { settings } = useSiteSettings();
 const timeZone = computed(() => settings.value?.timezone);
-const { confirm, isOpen: isModalOpen, modalConfig, closeModal } = useModal();
-const { showToast, isOpen: isToastOpen, toastConfig, closeToast } = useToast();
+const { confirm } = useModal();
+const { showToast } = useToast();
 
 const selectedPostId = ref(null);
 const searchQuery = ref('');
@@ -40,6 +41,7 @@ const revisions = ref([]);
 const isLoadingList = ref(false);
 const compare = ref(null);
 const isLoadingCompare = ref(false);
+const diffMode = ref('unified');
 
 onMounted(() => ensureLoaded());
 
@@ -132,10 +134,10 @@ const titleChanged = computed(() => compare.value?.revision?.title !== compare.v
 </script>
 
 <template>
-  <div class="p-6">
+  <div class="admin-container">
     <div class="flex items-center justify-between mb-6">
       <div>
-        <h1 class="text-2xl font-bold text-fg">修订历史</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-fg">修订历史</h1>
         <p class="text-muted mt-1">保存文章时若正文有变化，后端会自动留一份快照，可以在这里对比与回滚</p>
       </div>
     </div>
@@ -269,112 +271,49 @@ const titleChanged = computed(() => compare.value?.revision?.title !== compare.v
       </div>
     </div>
 
-    <div v-if="isLoadingCompare" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div class="bg-surface rounded-xl px-6 py-5 flex items-center gap-3">
-        <Loader2 class="w-5 h-5 animate-spin text-accent" />
-        <span class="text-fg">正在读取版本内容</span>
-      </div>
+    <div v-if="isLoadingCompare" class="fixed bottom-6 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-2.5 rounded-full border border-line bg-surface px-4 py-2.5 text-xs font-medium text-fg shadow-lg" role="status">
+      <Loader2 class="h-4 w-4 animate-spin text-accent" />正在读取版本内容…
     </div>
 
-    <div v-if="compare" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div class="bg-surface rounded-xl shadow-xl w-full max-w-6xl max-h-[88vh] flex flex-col overflow-hidden">
-        <div class="flex items-start justify-between p-6 border-b border-line">
-          <div>
-            <h3 class="text-lg font-bold text-fg flex items-center gap-2">
-              <GitCompare class="w-5 h-5 text-muted" />
-              版本对比
-            </h3>
-            <p class="text-sm text-muted mt-1">
-              {{ formatDateTime(compare.revision?.createdAt, timeZone) }} 的版本 → 当前版本
-            </p>
-            <div class="flex items-center gap-3 mt-2 text-sm">
-              <span class="text-success">新增 {{ summary.added }} 行</span>
-              <span class="text-danger">删除 {{ summary.removed }} 行</span>
-              <span v-if="summary.changed === 0" class="text-muted">正文没有差异</span>
-            </div>
+    <Dialog :open="Boolean(compare)" size="full" title="版本对比" :description="compare ? `${formatDateTime(compare.revision?.createdAt, timeZone)} 的版本 → 当前版本` : ''" @close="compare = null">
+      <div v-if="compare" class="-mx-5 -my-5 sm:-mx-6 sm:-my-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3 text-xs">
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="font-medium text-success">新增 {{ summary.added }} 行</span>
+            <span class="font-medium text-danger">删除 {{ summary.removed }} 行</span>
+            <span v-if="titleChanged" class="font-medium text-accent">标题已变更</span><span v-if="summary.changed === 0 && !titleChanged" class="text-muted">正文无差异</span>
           </div>
-          <button
-            type="button"
-            class="p-2 text-muted hover:text-fg hover:bg-surface-2 rounded-lg transition-colors"
-            aria-label="关闭"
-            @click="compare = null"
-          >
-            ×
-          </button>
-        </div>
-
-        <div class="grid grid-cols-2 gap-px bg-line border-b border-line text-sm">
-          <div class="bg-surface-2 px-4 py-2">
-            <div class="text-xs text-muted mb-1">该版本</div>
-            <div class="font-medium truncate" :class="titleChanged ? 'text-danger' : 'text-fg'">
-              {{ compare.revision?.title }}
-            </div>
-          </div>
-          <div class="bg-surface-2 px-4 py-2">
-            <div class="text-xs text-muted mb-1">当前版本</div>
-            <div class="font-medium truncate" :class="titleChanged ? 'text-success' : 'text-fg'">
-              {{ compare.current?.title }}
-            </div>
+          <div class="flex rounded-lg bg-surface-2 p-0.5">
+            <button type="button" class="rounded-md px-2.5 py-1 text-xs" :class="diffMode === 'unified' ? 'bg-surface text-fg shadow-xs' : 'text-muted'" @click="diffMode = 'unified'">逐行视图</button>
+            <button type="button" class="rounded-md px-2.5 py-1 text-xs" :class="diffMode === 'split' ? 'bg-surface text-fg shadow-xs' : 'text-muted'" @click="diffMode = 'split'">并排视图</button>
           </div>
         </div>
 
-        <div class="flex-1 overflow-y-auto">
-          <div v-if="parts.length === 0" class="p-12 text-center text-muted">两个版本都没有正文内容</div>
-          <div v-else class="grid grid-cols-2 gap-px bg-line">
+        <div class="max-h-[62vh] overflow-auto">
+          <div v-if="parts.length === 0" class="py-12 text-center text-sm text-muted">两个版本都没有正文内容</div>
+          <div v-else-if="diffMode === 'unified'" class="divide-y divide-line/40 font-mono text-xs">
+            <div v-for="(part, index) in parts" :key="index" class="flex gap-3 px-4 py-1 leading-relaxed sm:px-6" :class="part.type === 'add' ? 'bg-success/10 text-success' : part.type === 'del' ? 'bg-danger/10 text-danger' : 'text-fg/85'">
+              <span class="w-4 shrink-0 select-none text-center">{{ part.type === 'add' ? '+' : part.type === 'del' ? '−' : ' ' }}</span>
+              <span class="whitespace-pre-wrap break-words">{{ part.text }}</span>
+            </div>
+          </div>
+          <div v-else class="grid min-w-[44rem] grid-cols-2 gap-px bg-line font-mono text-xs">
             <template v-for="(part, index) in parts" :key="index">
-              <div
-                class="px-4 py-0.5 min-h-[1.5rem] whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-fg"
-                :class="part.type === 'del' && 'bg-danger/12'"
-              >
-                {{ part.type === 'add' ? '' : part.text }}
-              </div>
-              <div
-                class="px-4 py-0.5 min-h-[1.5rem] whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-fg"
-                :class="part.type === 'add' && 'bg-success/12'"
-              >
-                {{ part.type === 'del' ? '' : part.text }}
-              </div>
+              <div class="whitespace-pre-wrap break-words bg-surface px-4 py-1 leading-relaxed" :class="part.type === 'del' && 'bg-danger/10'">{{ part.type === 'add' ? '' : part.text }}</div>
+              <div class="whitespace-pre-wrap break-words bg-surface px-4 py-1 leading-relaxed" :class="part.type === 'add' && 'bg-success/10'">{{ part.type === 'del' ? '' : part.text }}</div>
             </template>
           </div>
         </div>
-
-        <div class="p-6 border-t border-line flex justify-end gap-3">
-          <button
-            type="button"
-            class="px-4 py-2 border border-line text-fg rounded-lg font-medium hover:bg-surface-2 transition-colors"
-            @click="compare = null"
-          >
-            关闭
-          </button>
-          <button
-            type="button"
-            class="px-4 py-2 bg-accent text-accent-fg rounded-lg font-medium hover:bg-accent-700 transition-colors flex items-center gap-2"
-            @click="handleRestore(compare.revision)"
-          >
-            <RotateCcw class="w-4 h-4" />
-            恢复到该版本
-          </button>
-        </div>
       </div>
-    </div>
-
-    <Modal
-      :is-open="isModalOpen"
-      :title="modalConfig.title"
-      :message="modalConfig.message"
-      :type="modalConfig.type"
-      :confirm-text="modalConfig.confirmText"
-      :cancel-text="modalConfig.cancelText"
-      :show-cancel="modalConfig.showCancel"
-      :on-confirm="modalConfig.onConfirm"
-      @close="closeModal"
-    />
-    <Toast
-      :is-open="isToastOpen"
-      :message="toastConfig.message"
-      :type="toastConfig.type"
-      :duration="toastConfig.duration"
-      @close="closeToast"
-    />
+      <template #footer>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <p class="text-xs text-muted"><span class="text-danger">红色为旧版本删除</span> · <span class="text-success">绿色为当前新增</span></p>
+          <div class="flex gap-2">
+            <Button variant="outline" @click="compare = null">关闭</Button>
+            <Button v-if="compare" :icon-left="RotateCcw" @click="handleRestore(compare.revision)">恢复到该版本</Button>
+          </div>
+        </div>
+      </template>
+    </Dialog>
   </div>
 </template>

@@ -29,6 +29,9 @@ const DEFAULT_SEO = {
 };
 
 const { settings, updateSettings } = useSiteSettings();
+const { showToast } = useToast();
+const { confirm } = useModal();
+const saving = ref(false);
 
 const activeTab = ref('basic');
 const seo = ref({ ...DEFAULT_SEO });
@@ -50,23 +53,25 @@ const handleChange = (key, value) => {
 };
 
 const handleSave = async () => {
+  saving.value = true;
   try {
-    // 后端 PUT /settings 是「合并」语义，只传 seo 不会清掉其它设置项
     await updateSettings({ seo: seo.value });
     hasChanges.value = false;
     saved.value = true;
-    setTimeout(() => {
-      saved.value = false;
-    }, 2000);
+    showToast('SEO 设置已保存并生效', 'success');
+    setTimeout(() => { saved.value = false; }, 2000);
   } catch (err) {
-    console.error('保存 SEO 设置失败:', err);
+    showToast(err.message || '保存 SEO 设置失败', 'error');
+  } finally {
+    saving.value = false;
   }
 };
 
-const handleReset = () => {
-  if (window.confirm('确定要重置所有SEO设置吗？')) {
+const handleReset = async () => {
+  if (await confirm({ title: '重置 SEO 表单', message: '将表单恢复为默认 SEO 参数（保存后才写入数据库），确定继续吗？' })) {
     seo.value = { ...DEFAULT_SEO };
     hasChanges.value = true;
+    showToast('已恢复默认表单，请点击保存生效', 'info');
   }
 };
 
@@ -102,10 +107,10 @@ const checks = computed(() => [
 </script>
 
 <template>
-  <div class="p-6">
+  <div class="admin-container">
     <div class="mb-6 flex items-center justify-between flex-wrap gap-4">
       <div>
-        <h1 class="text-2xl font-bold text-fg">SEO 设置</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-fg">SEO 设置</h1>
         <p class="text-muted mt-1">优化网站在搜索引擎中的表现</p>
       </div>
       <div class="flex gap-3">

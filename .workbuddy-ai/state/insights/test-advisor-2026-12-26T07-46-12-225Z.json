@@ -1,0 +1,98 @@
+{
+  "summary": {
+    "nodeEndpoints": 63,
+    "smokeCases": 105,
+    "frontendTests": 13,
+    "estimatedEndpointCoverage": 62
+  },
+  "uncoveredEndpoints": [
+    "/analytics/track",
+    "/auth/send-register-code",
+    "/auth/dev-login",
+    "/auth/register",
+    "/auth/verify",
+    "/auth/resend-verification",
+    "/backups/:id/download",
+    "/backups/:id/restore",
+    "/categories/:id",
+    "/comments/:id/status",
+    "/comments/:id",
+    "/api/health",
+    "/media/:id",
+    "/notifications/unread",
+    "/notifications/:id/read",
+    "/notifications/read-all",
+    "/notifications/:id",
+    "/pages/:id",
+    "/auth/send-verification-code",
+    "/auth/verify-code",
+    "/auth/reset-password",
+    "/smtp/test",
+    "/smtp/refresh",
+    "/tags/:id"
+  ],
+  "storeCoverage": [
+    {
+      "store": "app/stores/auth.js",
+      "hasTest": true
+    },
+    {
+      "store": "app/stores/backups.js",
+      "hasTest": true
+    },
+    {
+      "store": "app/stores/comments.js",
+      "hasTest": true
+    },
+    {
+      "store": "app/stores/media.js",
+      "hasTest": true
+    },
+    {
+      "store": "app/stores/notifications.js",
+      "hasTest": true
+    },
+    {
+      "store": "app/stores/pages.js",
+      "hasTest": true
+    },
+    {
+      "store": "app/stores/posts.js",
+      "hasTest": true
+    },
+    {
+      "store": "app/stores/structure.js",
+      "hasTest": true
+    },
+    {
+      "store": "app/stores/taxonomy.js",
+      "hasTest": true
+    },
+    {
+      "store": "app/stores/ui.js",
+      "hasTest": true
+    },
+    {
+      "store": "app/stores/users.js",
+      "hasTest": true
+    },
+    {
+      "store": "app/stores/utils/createSlice.js",
+      "hasTest": true
+    },
+    {
+      "store": "app/stores/utils/sessionRegistry.js",
+      "hasTest": true
+    }
+  ],
+  "recommendations": [
+    "为 /analytics/track、/auth/send-register-code、/auth/dev-login、/auth/register、/auth/verify、/auth/resend-verification 在 backend/scripts/smoke.mjs 补充 record() 用例（注意保持 baseline.json 形状一致）"
+  ],
+  "reasoning": "交叉比对 Node 路由表与 smoke.mjs 用例路径，并统计前端 store 测试覆盖",
+  "meta": {
+    "capability": "test-advisor",
+    "mode": "local-heuristic",
+    "model": null,
+    "generatedAt": "2026-12-26T07:46:12.217Z"
+  }
+}

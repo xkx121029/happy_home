@@ -1,0 +1,109 @@
+# Happy Home 全流程 Agent 门禁（CI）
+#
+# 与 AGENTS.md / .workbuddy-ai/workflows/full-lifecycle.md 的阶段门一一对应：
+#   quality      → lint / unit / build / rust / audit / report（阶段 ③④⑤⑥⑦）
+#   api-contract → Rust 后端 132 项契约 + 11 项扩展回归（阶段 ④⑧）
+#
+# 隔离策略：前端构建用独立 NUXT_BUILD_DIR / NITRO_OUTPUT_DIR；
+# 契约测试用全新 DB_PATH，不触碰开发库，也不把 .env 或 *.db 提交进仓库。
+
+name: Agent Gate
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: 代码质量与构建门禁
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: 安装前端依赖
+        run: npm ci
+
+      - name: ESLint 与设计令牌护栏
+        run: npm run lint
+
+      - name: 前端单测
+        run: npm test
+
+      - name: Nuxt 生产构建（client + SSR + Nitro）
+        run: npm run build
+        env:
+          NUXT_BUILD_DIR: .nuxt-ci
+          NITRO_OUTPUT_DIR: .output-ci
+
+      - name: Agent 静态体检
+        run: node scripts/agent.mjs audit
+
+      - name: 智能变更审查（BLOCK 时拦截）
+        run: node scripts/agent-ai.mjs review --strict
+
+      - name: 运行期健康洞察与趋势
+        run: node scripts/agent-ai.mjs health
+
+      - name: 生成状态报告
+        run: node scripts/agent.mjs report
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.85.0'
+
+      - name: Rust 静态检查（零警告要求）
+        run: cargo check --locked
+        working-directory: backend/rust
+
+  api-contract:
+    name: API 契约与扩展回归（Rust 后端）
+    runs-on: ubuntu-latest
+    env:
+      DB_PATH: ${{ github.workspace }}/backend/ci-smoke.db
+      PORT: '3002'
+      INITIAL_ADMIN_PASSWORD: ci-smoke-only-password
+      SMOKE_ADMIN_PASS: ci-smoke-only-password
+      JWT_SECRET: ci-only-jwt-secret-not-for-production
+      COMMENT_RATE_LIMIT_MAX: '1000'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.85.0'
+
+      - name: 构建 Rust 后端
+        run: cargo build --locked
+        working-directory: backend/rust
+
+      - name: 启动后端并等待健康探针
+        run: |
+          ./backend/rust/target/debug/happyhome-api-rs &
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3002/api/health >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "后端启动超时" >&2
+          exit 1
+
+      - name: 132 项 API 契约与基线 diff
+        run: node scripts/smoke.mjs
+        working-directory: backend
+
+      - name: 扩展回归（慢 SMTP 出锁 / 找回密码 / lite=1）
+        run: node scripts/regression-extra.mjs
+        working-directory: backend

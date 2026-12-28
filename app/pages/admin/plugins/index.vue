@@ -8,8 +8,6 @@ import { Puzzle, Store, Trash2 } from 'lucide-vue-next';
 import { pluginsAPI } from '~/services/api';
 import { usePlugins } from '~/composables/usePlugins';
 import { useModal, useToast } from '~/composables/useModal';
-import Modal from '~/components/Modal.vue';
-import Toast from '~/components/Toast.vue';
 import PageHeader from '~/components/ui/PageHeader.vue';
 import Card from '~/components/ui/Card.vue';
 import Button from '~/components/ui/Button.vue';
@@ -41,8 +39,8 @@ function downloadTextFile(filename, content) {
 
 const router = useRouter();
 const { plugins, categories, isLoading, error, refresh } = usePlugins();
-const { isOpen: isModalOpen, modalConfig, closeModal, confirm } = useModal();
-const { isOpen: isToastOpen, toastConfig, showToast, closeToast } = useToast();
+const { confirm } = useModal();
+const { showToast } = useToast();
 
 const busyId = ref(null);
 const openSettingsId = ref(null);
@@ -148,7 +146,7 @@ const handleAction = async (plugin, action) => {
 </script>
 
 <template>
-  <div class="p-6">
+  <div class="admin-container">
     <PageHeader
       title="插件"
       description="插件代码随程序发布，安装只是登记并启用。停用后它贡献的界面与行为立即从前台和后台消失，数据不会被删除。"
@@ -302,23 +300,7 @@ const handleAction = async (plugin, action) => {
       </Card>
     </div>
 
-    <Modal
-      :is-open="isModalOpen"
-      :title="modalConfig.title"
-      :message="modalConfig.message"
-      :type="modalConfig.type"
-      :confirm-text="modalConfig.confirmText"
-      :cancel-text="modalConfig.cancelText"
-      :show-cancel="modalConfig.showCancel"
-      :on-confirm="modalConfig.onConfirm"
-      @close="closeModal"
-    />
-    <Toast
-      :is-open="isToastOpen"
-      :message="toastConfig.message"
-      :type="toastConfig.type"
-      :duration="toastConfig.duration"
-      @close="closeToast"
-    />
+    
+    
   </div>
 </template>

@@ -15,8 +15,6 @@ import Field from '~/components/ui/Field.vue';
 import LoadingState from '~/components/LoadingState.vue';
 import ErrorState from '~/components/ErrorState.vue';
 import EmptyState from '~/components/EmptyState.vue';
-import Modal from '~/components/Modal.vue';
-import Toast from '~/components/Toast.vue';
 import { useModal, useToast } from '~/composables/useModal';
 import { useResource } from '~/composables/useResource';
 import { apiKeysAPI } from '~/services/api';
@@ -44,8 +42,8 @@ function keyStatus(row) {
   return { tone: 'success', label: '有效' };
 }
 
-const { isOpen: isModalOpen, modalConfig, closeModal, confirm } = useModal();
-const { isOpen: isToastOpen, toastConfig, showToast, closeToast } = useToast();
+const { confirm } = useModal();
+const { showToast } = useToast();
 
 const { data: keys, isLoading, error, refetch } = useResource(() => apiKeysAPI.getAll(), {
   initialData: [],
@@ -221,7 +219,7 @@ const copyIssued = async () => {
 </script>
 
 <template>
-  <div class="p-6">
+  <div class="admin-container">
     <PageHeader
       title="API 密钥"
       description="供外部客户端调用本站开放 API 的长期凭据。密钥只在创建时显示一次明文。"
@@ -320,26 +318,8 @@ const copyIssued = async () => {
       </ul>
     </Card>
 
-    <!-- 新建面板。不用通用 Modal：那个组件是固定形状的确认框，装不下表单。 -->
-    <div v-if="isCreating" class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="新建 API 密钥">
-      <div class="absolute inset-0 bg-black/45" @click="isCreating = false" />
-      <div
-        class="relative bg-surface border border-line rounded-lg shadow-lg w-full max-w-2xl max-h-[85vh] flex flex-col"
-        style="animation: happyhome-dialog-in 180ms var(--ease-entry)"
-      >
-        <div class="flex items-center justify-between p-4 border-b border-line">
-          <h2 class="text-base font-semibold text-fg">新建 API 密钥</h2>
-          <button
-            type="button"
-            class="p-1 rounded-lg text-muted hover:text-fg hover:bg-surface-2 transition-colors duration-100"
-            aria-label="关闭"
-            @click="isCreating = false"
-          >
-            <X class="w-4 h-4" />
-          </button>
-        </div>
-
-        <form class="flex-1 overflow-y-auto scrollbar-thin p-4 space-y-4" @submit.prevent="handleCreate">
+    <Dialog :open="isCreating" title="新建 API 密钥" size="lg" :persistent="submitting" @close="isCreating = false">
+<form id="apikey-create-form" class="space-y-4" @submit.prevent="handleCreate">
           <Field label="备注名" html-for="apikey-name" required description="用来辨认这把密钥给谁用，例如「Android 客户端」。">
             <Input id="apikey-name" v-model="form.name" placeholder="Android 客户端" :maxlength="100" />
           </Field>
@@ -386,31 +366,12 @@ const copyIssued = async () => {
             <Input id="apikey-expires" v-model="form.expiresAt" type="datetime-local" />
           </Field>
         </form>
-
-        <div class="p-4 border-t border-line flex justify-end gap-2">
-          <Button variant="outline" @click="isCreating = false">取消</Button>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <Button variant="outline" :disabled="submitting" @click="isCreating = false">取消</Button>
           <Button type="submit" form="apikey-create-form" :loading="submitting">创建密钥</Button>
         </div>
-      </div>
-    </div>
-
-    <Modal
-      :is-open="isModalOpen"
-      :title="modalConfig.title"
-      :message="modalConfig.message"
-      :type="modalConfig.type"
-      :confirm-text="modalConfig.confirmText"
-      :cancel-text="modalConfig.cancelText"
-      :show-cancel="modalConfig.showCancel"
-      :on-confirm="modalConfig.onConfirm"
-      @close="closeModal"
-    />
-    <Toast
-      :is-open="isToastOpen"
-      :message="toastConfig.message"
-      :type="toastConfig.type"
-      :duration="toastConfig.duration"
-      @close="closeToast"
-    />
+      </template>
+    </Dialog>
   </div>
 </template>

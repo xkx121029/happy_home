@@ -1,11 +1,15 @@
 <script setup>
+import { storeToRefs } from 'pinia';
+import { useUsersStore } from '~/stores/users';
+const usersStore = useUsersStore();
+const { users } = storeToRefs(usersStore);
+const ensureLoaded = (options = {}) => Promise.all([usersStore.ensureLoaded(options)]);
+const loadAllData = () => Promise.all([usersStore.ensureLoaded({ force: true })]);
 /**
  * 用户管理列表。
  */
 import { Plus, Search, Edit, Trash2, User, Mail, Shield, Calendar } from 'lucide-vue-next';
-import Modal from '~/components/Modal.vue';
 import { useModal } from '~/composables/useModal';
-import { useAdminData } from '~/composables/useAdminData';
 import { usersAPI } from '~/services/api';
 import { toneChip } from '~/lib/tones';
 
@@ -25,8 +29,8 @@ const statusOptions = [
   { id: 'inactive', label: '已禁用', tone: 'neutral' },
 ];
 
-const { confirm, isOpen: isModalOpen, modalConfig, closeModal } = useModal();
-const { users, loadAllData, ensureLoaded } = useAdminData();
+const { confirm } = useModal();
+
 
 const searchQuery = ref('');
 const filterRole = ref('');
@@ -69,10 +73,10 @@ const handleDelete = async (user) => {
 </script>
 
 <template>
-  <div class="p-6">
+  <div class="admin-container">
     <div class="flex items-center justify-between mb-6">
       <div>
-        <h1 class="text-2xl font-bold text-fg">用户管理</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-fg">用户管理</h1>
         <p class="text-muted mt-1">管理您网站的所有用户</p>
       </div>
       <NuxtLink
@@ -110,7 +114,7 @@ const handleDelete = async (user) => {
       </div>
 
       <div class="overflow-x-auto">
-        <table class="w-full">
+        <table class="w-full admin-table">
           <thead>
             <tr class="bg-bg">
               <th class="px-4 py-3 text-left text-xs font-medium text-muted uppercase tracking-wider">用户</th>
@@ -164,12 +168,16 @@ const handleDelete = async (user) => {
                   <NuxtLink
                     :to="`/admin/users/${user.id}/edit`"
                     class="p-2 text-muted hover:text-accent hover:bg-accent/12 rounded-lg transition-colors"
+                    :aria-label="`编辑用户 ${user.username}`"
+                    :title="`编辑用户 ${user.username}`"
                   >
                     <Edit class="w-4 h-4" />
                   </NuxtLink>
                   <button
                     type="button"
                     class="p-2 text-muted hover:text-danger hover:bg-danger/12 rounded-lg transition-colors"
+                    :aria-label="`删除用户 ${user.username}`"
+                    :title="`删除用户 ${user.username}`"
                     @click="handleDelete(user)"
                   >
                     <Trash2 class="w-4 h-4" />
@@ -187,16 +195,6 @@ const handleDelete = async (user) => {
       </div>
     </div>
 
-    <Modal
-      :is-open="isModalOpen"
-      :title="modalConfig.title"
-      :message="modalConfig.message"
-      :type="modalConfig.type"
-      :confirm-text="modalConfig.confirmText"
-      :cancel-text="modalConfig.cancelText"
-      :show-cancel="modalConfig.showCancel"
-      :on-confirm="modalConfig.onConfirm"
-      @close="closeModal"
-    />
+    
   </div>
 </template>

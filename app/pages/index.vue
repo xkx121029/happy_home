@@ -1,174 +1,172 @@
 <script setup>
-/**
- * 前台首页（SSR）。
- *
- * 数据自取：置顶优先的最近 3 篇 + 已发布页面。旧版从 DataContext 的全量
- * 预加载里过滤（含草稿字段），这里走分页端点按需取。
- */
-import { FileText, Clock, User, Calendar, ExternalLink, Pin } from 'lucide-vue-next';
+import { ArrowRight, Rss, Sparkles, FileText, FolderOpen, ArrowUpRight } from 'lucide-vue-next';
 import { postsAPI, pagesAPI } from '~/services/api';
 import { useSiteSettings } from '~/composables/useSiteSettings';
+import { useUsedCategories } from '~/composables/useTaxonomy';
 import { usePublicSeo } from '~/composables/usePublicSeo';
+import { excerptFrom } from '~/lib/format';
+import { normalizeTagNames } from '~/lib/navigation';
+import PostCard from '~/components/PostCard.vue';
+import Button from '~/components/ui/Button.vue';
 
 definePageMeta({ layout: 'public' });
 
 const { settings } = useSiteSettings();
+const { categories } = useUsedCategories();
 
-const { data: postsData } = await useAsyncData(
-  'home-posts',
-  () => postsAPI.getPage({ page: 1, perPage: 12 }),
-  { default: () => ({ data: [] }) }
-);
+// 并发请求；在 SSR handler 内裁剪字段，避免把整篇正文与页面正文塞进 Nuxt payload
+const [{ data: homeData }, { data: pageLinks }] = await Promise.all([
+  useAsyncData(
+    'home-posts',
+    async () => {
+      const res = await postsAPI.getPage({ page: 1, perPage: 8 });
+      const items = (res?.data || [])
+        .filter((post) => post.status === 'published')
+        .sort((a, b) => {
+          if (Boolean(a.sticky) !== Boolean(b.sticky)) return a.sticky ? -1 : 1;
+          return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+        })
+        .map((post) => ({
+          id: post.id,
+          title: post.title,
+          excerpt: excerptFrom(post, 150),
+          category: post.category,
+          author: post.author,
+          sticky: post.sticky,
+          createdAt: post.createdAt,
+          updatedAt: post.updatedAt,
+          tags: Array.isArray(post.tags) ? post.tags : normalizeTagNames(post.tags),
+        }));
+      return { items, total: res?.total ?? items.length };
+    },
+    { default: () => ({ items: [], total: 0 }) }
+  ),
+  useAsyncData(
+    'home-pages',
+    async () => {
+      const res = await pagesAPI.getAll();
+      return (res?.data || [])
+        .filter((page) => page.status === 'published' && page.slug)
+        .slice(0, 6)
+        .map(({ id, title, slug }) => ({ id, title, slug }));
+    },
+    { default: () => [] }
+  ),
+]);
 
-const recentPosts = computed(() => {
-  const published = (postsData.value?.data || []).filter((post) => post.status === 'published');
-  return [...published]
-    .sort((a, b) => {
-      if (a.sticky && !b.sticky) return -1;
-      if (!a.sticky && b.sticky) return 1;
-      return new Date(b.updatedAt) - new Date(a.updatedAt);
-    })
-    .slice(0, 3);
-});
-
-const { data: pagesData } = await useAsyncData(
-  'home-pages',
-  () => pagesAPI.getAll(),
-  { default: () => ({ data: [] }) }
-);
-
-const publishedPages = computed(() =>
-  (pagesData.value?.data || []).filter((page) => page.status === 'published')
-);
+const featuredPost = computed(() => homeData.value.items?.[0] || null);
+const gridPosts = computed(() => (homeData.value.items || []).slice(1, 7));
+const totalPosts = computed(() => homeData.value.total || 0);
 
 const siteName = computed(() => settings.value?.siteName || 'HappyHome');
-const siteDescription = computed(() => settings.value?.siteDescription || '一个功能强大、易于使用的建站平台');
+const siteDescription = computed(() => settings.value?.siteDescription || '记录思考、分享知识，在喧嚣之外留一片安静表达的空间。');
 
 usePublicSeo({
   title: computed(() => settings.value?.seo?.siteTitle || siteName.value),
   description: computed(() => settings.value?.seo?.siteDescription || siteDescription.value),
   type: 'website',
 });
-
-const features = [
-  { icon: FileText, title: '内容管理', desc: '强大的富文本编辑器，支持多种内容格式，轻松创建和管理文章页面。' },
-  { icon: Clock, title: '主题定制', desc: '丰富的主题选择，自定义颜色、字体和布局，打造独特的网站风格。' },
-  { icon: User, title: '用户管理', desc: '完整的权限系统，支持多用户协作，灵活的角色分配。' },
-];
 </script>
 
 <template>
-  <div class="min-h-screen bg-bg">
-    <!-- Hero Section -->
-    <section class="py-20 bg-surface-2">
-      <div class="max-w-6xl mx-auto px-6 text-center">
-        <h1 class="text-5xl font-extrabold text-fg mb-6">
-          欢迎来到 <span class="text-transparent bg-clip-text bg-accent">{{ siteName }}</span>
-        </h1>
-        <p class="text-xl text-muted max-w-3xl mx-auto mb-10">
-          {{ siteDescription }}。
-          无需编程知识，即可拥有属于自己的网络空间。
-        </p>
-        <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
-          <NuxtLink
-            to="/posts"
-            class="px-8 py-4 bg-accent text-accent-fg rounded-xl font-semibold hover:bg-accent-700 transition-all shadow-lg hover:shadow-xl flex items-center gap-2"
-          >
-            浏览文章
-            <FileText class="w-5 h-5" />
-          </NuxtLink>
-        </div>
-      </div>
-    </section>
-
-    <!-- Features -->
-    <section class="py-16">
-      <div class="max-w-6xl mx-auto px-6">
-        <h2 class="text-3xl font-bold text-center text-fg mb-12">我们的特色</h2>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
-          <div
-            v-for="feature in features"
-            :key="feature.title"
-            class="bg-surface rounded-2xl p-8 shadow-sm border border-line hover:shadow-md transition-shadow"
-          >
-            <div class="w-14 h-14 bg-accent/12 rounded-xl flex items-center justify-center mb-4">
-              <component :is="feature.icon" class="w-7 h-7 text-accent" />
+  <div>
+    <!-- Hero：非对称编辑部构图，首屏重点直接落到内容本身 -->
+    <section class="relative overflow-hidden border-b border-line bg-surface-2/45">
+      <div class="pointer-events-none absolute inset-0 bg-grid-subtle opacity-60" aria-hidden="true" />
+      <div class="container-public relative py-14 sm:py-20 lg:py-24">
+        <div class="grid items-center gap-12 lg:grid-cols-12 lg:gap-14">
+          <div class="lg:col-span-7" :class="!featuredPost && 'mx-auto text-center lg:col-span-10 lg:col-start-2'">
+            <div class="inline-flex items-center gap-2 rounded-full border border-line bg-surface/85 px-3 py-1 text-xs font-medium text-muted shadow-xs">
+              <Sparkles class="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+              <span>内容 · 思考 · 灵感</span>
             </div>
-            <h3 class="text-xl font-bold text-fg mb-2">{{ feature.title }}</h3>
-            <p class="text-muted">{{ feature.desc }}</p>
+            <h1 class="mt-6 text-balance text-4xl font-semibold leading-[1.14] tracking-tight text-fg sm:text-5xl lg:text-[3.5rem]">
+              {{ siteName }}
+            </h1>
+            <p class="mt-5 max-w-2xl text-base leading-relaxed text-muted sm:text-lg" :class="!featuredPost && 'mx-auto'">
+              {{ siteDescription }}
+            </p>
+
+            <div class="mt-8 flex flex-wrap items-center gap-3" :class="!featuredPost && 'justify-center'">
+              <Button to="/posts" size="lg" :icon-right="ArrowRight">浏览全部文章</Button>
+              <Button href="/feed.xml" variant="outline" size="lg" :icon-left="Rss">订阅更新</Button>
+            </div>
+
+            <div class="mt-10 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted" :class="!featuredPost && 'justify-center'">
+              <span class="inline-flex items-center gap-1.5">
+                <FileText class="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                已发布 <strong class="font-semibold text-fg tabular-nums">{{ totalPosts }}</strong> 篇内容
+              </span>
+              <span v-if="categories?.length" class="inline-flex items-center gap-1.5">
+                <span class="h-1 w-1 rounded-full bg-muted" />{{ categories.length }} 个主题分类
+              </span>
+            </div>
+          </div>
+
+          <div v-if="featuredPost" class="lg:col-span-5">
+            <div class="mb-3 flex items-center justify-between px-1 text-xs">
+              <span class="font-medium text-accent">精选推荐</span>
+              <span class="text-muted">本周值得一读</span>
+            </div>
+            <PostCard :post="featuredPost" />
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Recent Posts -->
-    <section v-if="recentPosts.length > 0" class="py-16 bg-surface">
-      <div class="max-w-6xl mx-auto px-6">
-        <div class="flex items-center justify-between mb-12">
-          <h2 class="text-3xl font-bold text-fg">最新文章</h2>
-          <NuxtLink to="/posts" class="flex items-center gap-2 text-accent hover:text-accent font-semibold">
-            查看全部
-            <ExternalLink class="w-4 h-4" />
-          </NuxtLink>
-        </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          <article v-for="post in recentPosts" :key="post.id" class="group">
-            <NuxtLink :to="`/posts/${post.id}`" class="block">
-              <div class="bg-surface-2 rounded-2xl aspect-video mb-4 overflow-hidden">
-                <div class="w-full h-full flex items-center justify-center text-line text-4xl">
-                  <FileText class="w-16 h-16" />
-                </div>
-              </div>
-              <div class="flex items-center gap-2 mb-2">
-                <span
-                  v-if="post.sticky"
-                  class="px-2 py-0.5 bg-accent/12 text-accent rounded-full text-xs font-medium flex items-center gap-1"
-                >
-                  <Pin class="w-3 h-3" />
-                  置顶
-                </span>
-                <span class="px-3 py-1 bg-accent/12 text-accent rounded-full text-xs font-medium">
-                  {{ post.category }}
-                </span>
-                <span class="text-sm text-muted flex items-center gap-1">
-                  <Calendar class="w-3 h-3" />
-                  {{ post.createdAt }}
-                </span>
-              </div>
-              <h3 class="text-xl font-bold text-fg mb-2 group-hover:text-accent transition-colors">
-                {{ post.title }}
-              </h3>
-              <p class="text-muted line-clamp-2 mb-4">{{ post.excerpt }}</p>
-              <div class="flex items-center gap-2">
-                <div class="w-8 h-8 bg-surface-2 rounded-full flex items-center justify-center">
-                  <User class="w-4 h-4 text-muted" />
-                </div>
-                <span class="text-sm text-muted">{{ post.author }}</span>
-              </div>
-            </NuxtLink>
-          </article>
-        </div>
+    <!-- 分类快捷入口 -->
+    <section v-if="categories?.length" aria-label="按分类浏览" class="border-b border-line bg-bg">
+      <div class="container-public flex flex-wrap items-center gap-2 py-5">
+        <span class="mr-2 text-xs font-medium text-muted">探索主题</span>
+        <NuxtLink
+          v-for="item in categories.slice(0, 10)"
+          :key="item.id"
+          :to="{ path: '/posts', query: { category: item.name } }"
+          class="rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-fg transition-colors hover:border-accent/40 hover:bg-accent/8 hover:text-accent"
+        >
+          {{ item.name }}
+        </NuxtLink>
       </div>
     </section>
 
-    <!-- Pages -->
-    <section v-if="publishedPages.length > 0" class="py-16 bg-surface">
-      <div class="max-w-6xl mx-auto px-6">
-        <div class="flex items-center justify-between mb-12">
-          <h2 class="text-3xl font-bold text-fg">更多页面</h2>
+    <!-- 最新文章 -->
+    <section class="container-public py-14 sm:py-20">
+      <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p class="text-xs font-semibold tracking-wider text-accent">LATEST STORIES</p>
+          <h2 class="mt-1.5 text-2xl font-semibold tracking-tight text-fg sm:text-3xl">最新发布</h2>
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          <article v-for="page in publishedPages" :key="page.id" class="group">
-            <NuxtLink :to="`/page/${page.slug}`" class="block">
-              <div class="bg-surface-2 rounded-2xl aspect-video mb-4 overflow-hidden flex items-center justify-center">
-                <FileText class="w-16 h-16 text-line" />
-              </div>
-              <h3 class="text-xl font-bold text-fg mb-2 group-hover:text-accent transition-colors">
-                {{ page.title }}
-              </h3>
-              <p class="text-muted line-clamp-2">点击查看页面内容</p>
-            </NuxtLink>
-          </article>
+        <Button to="/posts" variant="ghost" :icon-right="ArrowRight">查看全部</Button>
+      </div>
+
+      <div v-if="gridPosts.length" class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <PostCard v-for="post in gridPosts" :key="post.id" :post="post" />
+      </div>
+
+      <div v-else-if="!featuredPost" class="surface-card py-16 text-center">
+        <FileText class="mx-auto mb-3 h-8 w-8 text-muted/50" aria-hidden="true" />
+        <h3 class="text-base font-semibold text-fg">这里还没有文章</h3>
+        <p class="mt-1.5 text-sm text-muted">发布第一篇文章后，它会出现在这里。</p>
+      </div>
+    </section>
+
+    <!-- 独立页面：轻量文字链接而非重复大图卡片 -->
+    <section v-if="pageLinks?.length" class="border-t border-line bg-surface-2/35">
+      <div class="container-public py-12 sm:py-16">
+        <div class="mb-6 flex items-center gap-2.5">
+          <FolderOpen class="h-5 w-5 text-accent" />
+          <h2 class="text-lg font-semibold text-fg">更多页面</h2>
+        </div>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <NuxtLink
+            v-for="page in pageLinks"
+            :key="page.id"
+            :to="`/page/${page.slug}`"
+            class="group flex items-center justify-between rounded-xl border border-line bg-surface px-4 py-3.5 text-sm font-medium text-fg transition-colors hover:border-accent/35 hover:text-accent"
+          >
+            <span class="truncate">{{ page.title }}</span>
+            <ArrowUpRight class="h-4 w-4 shrink-0 text-muted transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent" aria-hidden="true" />
+          </NuxtLink>
         </div>
       </div>
     </section>

@@ -10,27 +10,30 @@
  * 访客评论限流（429）不在这里覆盖：验证它必须把当前 IP 的额度打满，
  * 之后所有用例都会被限流，破坏本脚本的可重复性。
  * 需要验证时用低阈值临时启动一次后端再手工连发：
- *   COMMENT_RATE_LIMIT_MAX=3 node server.js
+ *   COMMENT_RATE_LIMIT_MAX=3 backend/rust/target/release/happyhome-api-rs.exe
  *
  * 环境变量：
  *   API_BASE         默认 http://localhost:3002/api
  *   ADMIN_USER       默认 admin
- *   ADMIN_PASS       默认读 backend/.env 的 SMOKE_ADMIN_PASS，最后回退 admin123
- *                    （管理员口令已轮换过，正常情况下应写在 .env 里）
+ *   ADMIN_PASS       优先环境变量 ADMIN_PASS / SMOKE_ADMIN_PASS，其次读 backend/.env 的
+ *                    SMOKE_ADMIN_PASS；缺失时直接报错，不再提供默认口令回退
  */
 
 import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
-
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const BASELINE_PATH = join(__dirname, 'baseline.json');
 const ENV_PATH = join(__dirname, '..', '.env');
 
-// 设置下发的白名单直接引用后端那份，避免冒烟脚本里再抄一遍造成两边漂移。
-const require_ = createRequire(import.meta.url);
-const { PUBLIC_SETTING_KEYS } = require_('../src/lib/settingKeys.js');
+// 前台与匿名访客可见的设置键白名单，与后端 Rust backend/rust/src/common/setting_keys.rs 对齐。
+// 契约断言据此校验匿名 /api/settings 不泄露 SMTP 凭据等敏感键。
+const PUBLIC_SETTING_KEYS = [
+  'siteName', 'siteDescription', 'siteUrl', 'timezone',
+  'theme', 'seo', 'socialShare',
+  'customCSS', 'customJS', 'headCode', 'footerCode',
+  'enableComments', 'postsPerPage', 'excerptLength',
+];
 
 // 从 backend/.env 取冒烟用的口令，避免把口令硬编码进版本库
 function readEnvFile() {
@@ -49,8 +52,8 @@ const BASE = process.env.API_BASE || 'http://localhost:3002/api/v1';
 //   /feed.xml、/sitemap.xml 挂在 / 下；/api/health 挂在 /api 下（探针不版本化）
 const ROOT = BASE.replace(/\/api\/v\d+\/?$/, '');
 const API_ROOT = `${ROOT}/api`;
-const ADMIN_USER = process.env.ADMIN_USER || fileEnv.SMOKE_ADMIN_USER || 'admin';
-const ADMIN_PASS = process.env.ADMIN_PASS || fileEnv.SMOKE_ADMIN_PASS || 'admin123';
+const ADMIN_USER = process.env.ADMIN_USER || process.env.SMOKE_ADMIN_USER || fileEnv.SMOKE_ADMIN_USER || 'admin';
+const ADMIN_PASS = process.env.ADMIN_PASS || process.env.SMOKE_ADMIN_PASS || fileEnv.SMOKE_ADMIN_PASS || '';
 
 const ARGS = new Set(process.argv.slice(2));
 const SAVE = ARGS.has('--save');
@@ -219,6 +222,10 @@ function saveBaseline() {
 }
 
 async function main() {
+  if (!ADMIN_PASS) {
+    console.error('缺少管理员口令：请设置 ADMIN_PASS 环境变量，或在 backend/.env 配 SMOKE_ADMIN_PASS。');
+    process.exit(1);
+  }
   console.log(`\nHappyHome API 冒烟测试 → ${BASE}`);
 
   // 1. 健康检查
@@ -1042,8 +1049,14 @@ async function main() {
   }));
   cleanup.push(['delete', '/plugins/login-alert', token]);
 
+  // 登录提醒按 (user scope, IP) 在进程内存中去重；用一次性 RFC 5737 测试 IP，
+  // 让冒烟在同一后端进程上重复运行也能稳定触发「新的登录来源」。
+  const alertIp = `198.51.100.${(Date.now() % 200) + 1}`;
   await record('POST /auth/login (安装登录提醒后再登录)', async () => ({
-    res: await call('POST', '/auth/login', { body: { username: ADMIN_USER, password: ADMIN_PASS } }),
+    res: await call('POST', '/auth/login', {
+      body: { username: ADMIN_USER, password: ADMIN_PASS },
+      headers: { 'X-Forwarded-For': alertIp },
+    }),
     expect: 200,
   }));
   const alerts = await record('GET  /notifications (应出现登录提醒)', async () => ({

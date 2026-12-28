@@ -1,0 +1,79 @@
+{
+  "verdict": "BLOCK",
+  "riskScore": 100,
+  "filesChanged": 113,
+  "linesAdded": 6298,
+  "linesRemoved": 7323,
+  "findings": [
+    {
+      "level": "CRITICAL",
+      "id": "R1-credential",
+      "file": "README.md",
+      "line": 321,
+      "title": "疑似明文口令",
+      "evidence": "- ✅ `backend/scripts/smoke.mjs` 去掉 `'admin123'` 默认口令回退，改为缺失时直接报错",
+      "suggestion": "改用环境变量或 backend/.env，禁止入库"
+    },
+    {
+      "level": "CRITICAL",
+      "id": "R1-credential",
+      "file": "app/components/admin/UserEditorForm.vue",
+      "line": 143,
+      "title": "疑似明文口令",
+      "evidence": "            <PasswordStrength :password=\"password\" />",
+      "suggestion": "改用环境变量或 backend/.env，禁止入库"
+    },
+    {
+      "level": "CRITICAL",
+      "id": "R1-credential",
+      "file": "app/pages/forgot-password.vue",
+      "line": 212,
+      "title": "疑似明文口令",
+      "evidence": "        <PasswordStrength class=\"mt-2\" :password=\"newPassword\" />",
+      "suggestion": "改用环境变量或 backend/.env，禁止入库"
+    },
+    {
+      "level": "HIGH",
+      "id": "R4-sync",
+      "file": "backend/src/modules/categories/routes.js",
+      "line": 0,
+      "title": "业务域 categories 仅改 Node，未同步 Rust",
+      "evidence": "backend/src/modules/categories/routes.js",
+      "suggestion": "同步修改 backend/rust/src/modules/categories.rs"
+    },
+    {
+      "level": "HIGH",
+      "id": "R4-sync",
+      "file": "backend/src/modules/posts/routes.js",
+      "line": 0,
+      "title": "业务域 posts 仅改 Node，未同步 Rust",
+      "evidence": "backend/src/modules/posts/routes.js",
+      "suggestion": "同步修改 backend/rust/src/modules/posts.rs"
+    },
+    {
+      "level": "HIGH",
+      "id": "R4-sync",
+      "file": "backend/src/modules/smtp/routes.js",
+      "line": 0,
+      "title": "业务域 smtp 仅改 Node，未同步 Rust",
+      "evidence": "backend/src/modules/smtp/routes.js",
+      "suggestion": "同步修改 backend/rust/src/modules/smtp.rs"
+    },
+    {
+      "level": "HIGH",
+      "id": "R4-sync",
+      "file": "backend/src/modules/tags/routes.js",
+      "line": 0,
+      "title": "业务域 tags 仅改 Node，未同步 Rust",
+      "evidence": "backend/src/modules/tags/routes.js",
+      "suggestion": "同步修改 backend/rust/src/modules/tags.rs"
+    }
+  ],
+  "reasoning": "基于 git diff 逐行证据 + 双栈语义图交叉核对",
+  "meta": {
+    "capability": "review",
+    "mode": "local-heuristic",
+    "model": null,
+    "generatedAt": "2026-12-26T07:47:32.400Z"
+  }
+}

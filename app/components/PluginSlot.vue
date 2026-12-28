@@ -11,12 +11,17 @@
  *
  * 没有任何已启用插件贡献这个插槽时什么都不渲染，不留空 div。
  *
- * 贡献组件一律包 <ClientOnly>：插件大多是命令式 DOM 副作用（滚动监听、
+ * 大多数贡献组件包在 <ClientOnly> 内：它们是命令式 DOM 副作用（滚动监听、
  * querySelector、直接改 style），SSR 阶段没有 DOM，包一层从机制上消除
- * hydration mismatch。SEO 价值插件（structured-data / breadcrumbs 等）
- * 的 SSR 安全改造在批次 6 做。
+ * hydration mismatch。
+ *
+ * 少数无视觉输出、可安全在服务端执行的 SEO 插件（注册表标记 ssr: true，如
+ * structured-data）不走 ClientOnly，通过 useHead 直接在服务端输出 <head> 内容。
+ *
+ * active 必须是 computed：插件列表是异步拉取的，若只在 setup 里 filter 一次，
+ * 数据到达后插槽永远不会更新；插件启停开关变化也会失效。
  */
-import { useAttrs } from 'vue';
+import { computed, useAttrs } from 'vue';
 import { getSlotContributions } from '~/plugin-system/registry';
 import { usePlugins } from '~/composables/usePlugins';
 
@@ -27,13 +32,20 @@ const props = defineProps({
 const attrs = useAttrs();
 const { isEnabled } = usePlugins();
 
-const active = getSlotContributions(props.name).filter((item) => isEnabled(item.pluginId));
+const active = computed(() =>
+  getSlotContributions(props.name).filter((item) => isEnabled(item.pluginId))
+);
 </script>
 
 <template>
   <template v-for="item in active" :key="item.pluginId">
     <PluginBoundary :plugin-id="item.pluginId">
-      <ClientOnly>
+      <component
+        v-if="item.ssr"
+        :is="item.Component"
+        v-bind="{ ...attrs, pluginId: item.pluginId }"
+      />
+      <ClientOnly v-else>
         <component :is="item.Component" v-bind="{ ...attrs, pluginId: item.pluginId }" />
       </ClientOnly>
     </PluginBoundary>

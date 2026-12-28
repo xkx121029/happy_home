@@ -56,7 +56,7 @@ const hasChanges = ref(false);
 const saved = ref(false);
 const showPreview = ref(false);
 const cssError = ref('');
-const confirmModal = ref({ isOpen: false, title: '', message: '', onConfirm: null });
+const { confirm } = useModal();
 
 // 设置异步到达后同步一次；编辑期间不互相覆盖
 const seeded = ref(false);
@@ -121,25 +121,19 @@ const handleSave = async () => {
   }
 };
 
-const handleReset = () => {
-  confirmModal.value = {
-    isOpen: true,
-    title: '确认清空',
-    message: '确定要清空所有自定义代码吗？',
-    onConfirm: async () => {
-      try {
-        await updateSettings({ customCSS: '', customJS: '', headCode: '', footerCode: '' });
-        customCSS.value = '';
-        customJS.value = '';
-        customHead.value = '';
-        customFooter.value = '';
-        hasChanges.value = false;
-        showToast('已清空所有自定义代码', 'success');
-      } catch (err) {
-        showToast(err.message || '清空失败', 'error');
-      }
-    },
-  };
+const handleReset = async () => {
+  if (!(await confirm({ title: '确认清空', message: '确定要清空所有自定义代码并立即保存吗？', type: 'warning', confirmText: '清空' }))) return;
+  try {
+    await updateSettings({ customCSS: '', customJS: '', headCode: '', footerCode: '' });
+    customCSS.value = '';
+    customJS.value = '';
+    customHead.value = '';
+    customFooter.value = '';
+    hasChanges.value = false;
+    showToast('自定义代码已清空', 'success');
+  } catch (err) {
+    showToast(err.message || '清空失败', 'error');
+  }
 };
 
 const tabs = [
@@ -203,10 +197,10 @@ const charCount = computed(() =>
 </script>
 
 <template>
-  <div class="p-6">
+  <div class="admin-container">
     <div class="mb-6 flex items-center justify-between flex-wrap gap-4">
       <div>
-        <h1 class="text-2xl font-bold text-fg">自定义样式</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-fg">自定义样式</h1>
         <p class="text-muted mt-1">添加自定义 CSS、JavaScript 和 Head 代码</p>
       </div>
       <div class="flex gap-3">
@@ -341,13 +335,5 @@ const charCount = computed(() =>
       </div>
     </div>
 
-    <Modal
-      :is-open="confirmModal.isOpen"
-      :title="confirmModal.title"
-      :message="confirmModal.message"
-      type="confirm"
-      :on-confirm="confirmModal.onConfirm"
-      @close="confirmModal.isOpen = false"
-    />
   </div>
 </template>

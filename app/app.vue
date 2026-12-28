@@ -1,21 +1,25 @@
-<script setup lang="ts">
-/*
- * 应用根组件。
- *
- * 这里只做一件事：把页面放进布局里。
- *
- * 全局浮层（引导教程 TutorialSystem、离线横幅 NetworkStatus）不写在这层 ——
- * 它们在路由之外，一调用路由 API 就崩。它们挂在 layouts 的最外层，
- * 与旧 React 版本的 RootLayout 保持同一层级。
- *
- * Provider 也全部不在这层：旧 providers.jsx 里那七个 Provider 在 Nuxt 里
- * 一一对应 Pinia store（auth / siteSettings / plugin / theme）与
- * plugins/*.ts（反馈类全局状态），不需要嵌套组件树。
- */
+<script setup>
+import AppFeedback from '~/components/AppFeedback.vue';
+import OfflineBanner from '~/components/OfflineBanner.vue';
+import { globalThemeCss, resolveTheme } from '~/theme/apply';
+
+const { settings } = useSiteSettings();
+
+// 全站主题变量（前台 + 后台一致），明暗两套由层叠规则自然切换
+const themeCss = computed(() => globalThemeCss(resolveTheme(settings.value)));
+// tagPriority 高于打包 CSS 的默认权重，确保 SSR 首屏与后台 SPA 都应用站点自定义配色
+useHead(() => ({
+  style: [{ key: 'happyhome-theme', innerHTML: themeCss.value, tagPriority: 1000 }],
+}));
+
+const pageTransition = { name: 'page', mode: 'out-in' };
 </script>
 
 <template>
+  <NuxtLoadingIndicator color="rgb(var(--c-accent))" :height="2" />
   <NuxtLayout>
-    <NuxtPage />
+    <NuxtPage :transition="pageTransition" />
   </NuxtLayout>
+  <AppFeedback />
+  <OfflineBanner />
 </template>

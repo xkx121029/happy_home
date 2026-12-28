@@ -1,58 +1,48 @@
 <script setup>
-/**
- * 全局错误页（404 / 500 等），替代旧 NotFoundPage。
- * Nuxt 在未匹配路由与 fatal createError 时渲染本组件。
- */
-import { AlertTriangle, Home, RefreshCw, FileQuestion } from 'lucide-vue-next';
+import { AlertTriangle, House, RefreshCw, FileQuestion, ArrowLeft } from 'lucide-vue-next';
+import Button from '~/components/ui/Button.vue';
 
 const props = defineProps({ error: { type: Object, default: () => ({}) } });
 
-const is404 = computed(() => Number(props.error?.statusCode) === 404);
+const statusCode = computed(() => Number(props.error?.statusCode || props.error?.status || 500));
+const is404 = computed(() => statusCode.value === 404);
+const is401 = computed(() => statusCode.value === 401);
+
+useHead({ title: is404.value ? '页面不存在' : '页面出现问题' });
 
 const goHome = () => clearError({ redirect: '/' });
+const goPosts = () => clearError({ redirect: '/posts' });
 const retry = () => {
   if (import.meta.client) window.location.reload();
 };
 </script>
 
 <template>
-  <div class="min-h-screen bg-bg text-fg flex items-center justify-center p-4">
-    <div class="max-w-md w-full bg-surface rounded-2xl shadow-xl overflow-hidden">
-      <div class="bg-surface-2 px-8 py-10 text-center">
-        <div class="w-20 h-20 bg-accent/12 rounded-full flex items-center justify-center mx-auto mb-4">
-          <FileQuestion v-if="is404" class="w-10 h-10 text-accent" />
-          <AlertTriangle v-else class="w-10 h-10 text-danger" />
-        </div>
-        <h1 class="text-4xl font-bold text-fg mb-2">{{ error?.statusCode || 500 }}</h1>
-        <p class="text-muted text-sm">
-          {{ is404 ? '您访问的页面不存在或已被移动' : '页面出了点问题，请稍后重试' }}
-        </p>
+  <div class="relative flex min-h-[100dvh] items-center justify-center overflow-hidden bg-bg px-4 py-12 text-fg">
+    <div class="pointer-events-none absolute inset-0 bg-grid-subtle opacity-50" aria-hidden="true" />
+
+    <div class="relative w-full max-w-lg rounded-3xl border border-line bg-surface p-7 text-center shadow-xl sm:p-10">
+      <div
+        class="mx-auto grid h-14 w-14 place-items-center rounded-2xl"
+        :class="is404 ? 'bg-accent/10 text-accent' : 'bg-danger/10 text-danger'"
+      >
+        <FileQuestion v-if="is404" class="h-7 w-7" aria-hidden="true" />
+        <AlertTriangle v-else class="h-7 w-7" aria-hidden="true" />
       </div>
 
-      <div class="p-8">
-        <p v-if="error?.statusMessage || error?.message" class="text-sm text-muted text-center mb-6">
-          {{ error.statusMessage || error.message }}
-        </p>
+      <p class="mt-6 font-mono text-5xl font-semibold tracking-tight text-fg tabular-nums">{{ statusCode }}</p>
+      <h1 class="mt-3 text-xl font-semibold text-fg sm:text-2xl">
+        {{ is404 ? '页面不存在或已被移动' : is401 ? '登录状态已失效' : '页面出了点问题' }}
+      </h1>
+      <p class="mx-auto mt-2.5 max-w-sm text-sm leading-relaxed text-muted">
+        {{ error?.statusMessage || error?.message || (is404 ? '您访问的链接可能有误，或内容已被删除。' : '服务器暂时无法处理请求，请稍后重试。') }}
+      </p>
 
-        <div class="space-y-3">
-          <button
-            type="button"
-            class="w-full flex items-center justify-center gap-2 px-6 py-3 bg-accent text-accent-fg rounded-xl font-medium hover:bg-accent-700 transition-colors"
-            @click="goHome"
-          >
-            <Home class="w-4 h-4" />
-            返回主页
-          </button>
-
-          <button
-            type="button"
-            class="w-full flex items-center justify-center gap-2 px-6 py-3 bg-surface-2 hover:bg-line text-fg rounded-xl font-medium transition-colors"
-            @click="retry"
-          >
-            <RefreshCw class="w-4 h-4" />
-            重新尝试
-          </button>
-        </div>
+      <div class="mt-8 flex flex-col justify-center gap-2.5 sm:flex-row">
+        <Button :icon-left="House" @click="goHome">返回首页</Button>
+        <Button variant="outline" :icon-left="is404 ? ArrowLeft : RefreshCw" @click="is404 ? goPosts() : retry()">
+          {{ is404 ? '浏览文章' : '重新加载' }}
+        </Button>
       </div>
     </div>
   </div>

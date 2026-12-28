@@ -3,15 +3,14 @@
  *
  * 三条硬约束写在这里，改配置时别踩：
  *
- * 1. srcDir 设为 app/，与遗留目录 src/（旧 React 应用）分开。
- *    批次 7 收口后 src/ 会被删除，但 app/ 这个名字保留 —— 挪回去只会
- *    再制造一次「什么在哪」的混乱。
+ * 1. srcDir 固定为 app/。旧 React 目录 src/ 已随批次 7 删除，但 app/ 这个
+ *    名字保留 —— 挪回去只会再制造一次「什么在哪」的混乱。
  *
  * 2. 混合渲染只用 routeRules，不写 definePageMeta({ ssr: false })。
  *    前者运维在部署层就能覆盖，后者编译进产物改不动。
  *
- * 3. /feed.xml 与 /sitemap.xml 必须原样代理到后端的这个进程，
- *    后端是这两个端点的唯一真源（backend/server.js 里不版本化）。
+ * 3. /feed.xml 与 /sitemap.xml 必须原样代理到 Rust 后端进程，
+ *    后端是这两个端点的唯一真源（backend/rust/src/main.rs 里不版本化）。
  *    Nuxt 抢走它们会直接让 RSS 与站点地图 404。
  */
 
@@ -41,6 +40,9 @@ const THEME_BOOT_SCRIPT = `(function () {
 export default defineNuxtConfig({
   srcDir: 'app/',
 
+  // 允许通过环境变量指定构建中间目录（沙箱批量删除护栏 / 并行构建隔离用），默认仍是 .nuxt
+  buildDir: process.env.NUXT_BUILD_DIR || '.nuxt',
+
   // 兼容日期固定在这里：Nuxt 用它决定 Nitro 与框架的兼容行为，
   // 不写会在每次启动时提示，且未来升级框架可能悄悄改变默认值。
   compatibilityDate: '2026-09-25',
@@ -56,17 +58,15 @@ export default defineNuxtConfig({
    */
   components: [{ path: '~/components', pathPrefix: false }],
 
-  // 样式入口沿用旧链路的文件（main.css 里 @import 了 src/styles/*），
-  // 单一真源，批次 7 删除 src/ 时只需把两条 @import 改成相对路径。
+  // 样式入口：tokens.css / base.css 与本配置同源的 app/assets/css/ 下，单一真源。
   css: ['~/assets/css/main.css'],
 
   /*
-   * PostCSS 插件必须在这里显式声明，不能只靠根目录的 postcss.config.js。
-   *
-   * Nuxt 会把 postcss 选项直接交给 Vite 的 css.postcss；只要该项被设置过，
-   * Vite 就不再去找 postcss.config.js。结果是 @tailwind 指令原样进了产物
-   * ——页面能渲染，样式全丢，而且构建不报任何错。
-   * （根目录的 postcss.config.js 仍然保留，旧 React 构建还在用它。）
+   * PostCSS 插件必须在这里显式声明。Nuxt 会把 postcss 选项直接交给 Vite 的
+   * css.postcss；只要该项被设置过，Vite 就不再去找 postcss.config.js。
+   * 结果是 @tailwind 指令原样进了产物 —— 页面能渲染，样式全丢，而且构建
+   * 不报任何错（这是批次 0 实测踩过的坑，收口后 postcss.config.js 已删，
+   * 这里是 PostCSS 配置的唯一入口）。
    */
   postcss: {
     plugins: {
@@ -81,10 +81,11 @@ export default defineNuxtConfig({
       title: 'HappyHome - 建站平台',
       meta: [
         { charset: 'UTF-8' },
-        { name: 'viewport', content: 'width=device-width, initial-scale=1.0' },
+        { name: 'viewport', content: 'width=device-width, initial-scale=1.0, viewport-fit=cover' },
+        { name: 'theme-color', content: '#FAF7F2' },
         { name: 'description', content: 'HappyHome 博客内容管理系统' },
       ],
-      link: [{ rel: 'icon', type: 'image/svg+xml', href: '/vite.svg' }],
+      link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
       script: [{ innerHTML: THEME_BOOT_SCRIPT }],
     },
   },
@@ -119,6 +120,9 @@ export default defineNuxtConfig({
   },
 
   nitro: {
+    // 允许通过环境变量指定产物目录（CI / 并行构建隔离用），默认仍是 .output
+    output: { dir: process.env.NITRO_OUTPUT_DIR || '.output' },
+
     /*
      * 开发环境把 /api 转发给后端，等价于原 vite.config.js 的 server.proxy。
      *

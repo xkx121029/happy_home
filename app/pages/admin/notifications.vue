@@ -10,8 +10,6 @@ import {
   Bell, BellOff, CheckCircle, AlertCircle, Info, Trash2, Clock, Filter, Search,
   RefreshCw, Mail, UserPlus, FileText, Settings, Server, AlertTriangle, MessageSquare,
 } from 'lucide-vue-next';
-import Modal from '~/components/Modal.vue';
-import Toast from '~/components/Toast.vue';
 import { useModal, useToast } from '~/composables/useModal';
 import { useNotifications } from '~/composables/useNotifications';
 import { notificationsAPI } from '~/services/api';
@@ -31,8 +29,8 @@ const notificationTypeConfig = {
   settings: { icon: Settings, tone: 'neutral', label: '设置' },
 };
 
-const { confirm, isOpen: isModalOpen, modalConfig, closeModal } = useModal();
-const { showToast, isOpen: isToastOpen, toastConfig, closeToast } = useToast();
+const { confirm } = useModal();
+const { showToast } = useToast();
 const {
   notifications,
   loading,
@@ -119,10 +117,10 @@ const formatRelative = (dateString) => {
 </script>
 
 <template>
-  <div class="p-6">
+  <div class="admin-container">
     <div class="mb-6 flex items-center justify-between flex-wrap gap-4">
       <div>
-        <h1 class="text-2xl font-bold text-fg">通知中心</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-fg">通知中心</h1>
         <p class="text-muted mt-1">查看系统通知、用户活动和日志信息</p>
       </div>
       <div class="flex items-center gap-3">
@@ -313,23 +311,7 @@ const formatRelative = (dateString) => {
       </div>
     </div>
 
-    <Modal
-      :is-open="isModalOpen"
-      :title="modalConfig.title"
-      :message="modalConfig.message"
-      :type="modalConfig.type"
-      :confirm-text="modalConfig.confirmText"
-      :cancel-text="modalConfig.cancelText"
-      :show-cancel="modalConfig.showCancel"
-      :on-confirm="modalConfig.onConfirm"
-      @close="closeModal"
-    />
-    <Toast
-      :is-open="isToastOpen"
-      :message="toastConfig.message"
-      :type="toastConfig.type"
-      :duration="toastConfig.duration"
-      @close="closeToast"
-    />
+    
+    
   </div>
 </template>

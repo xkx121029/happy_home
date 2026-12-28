@@ -1,18 +1,20 @@
 <script setup>
+import { storeToRefs } from 'pinia';
+import { useMediaStore } from '~/stores/media';
+const mediaStore = useMediaStore();
+const { mediaItems } = storeToRefs(mediaStore);
+const mediaCrud = mediaStore.mediaCrud;
+const ensureLoaded = (options = {}) => Promise.all([mediaStore.ensureLoaded(options)]);
 /**
  * 媒体库。上传真正写库（旧版 props.onUpload 是个空回调，文件从来没存进去过）。
  */
 import { Plus, Search, Trash2, Upload, X, Download, Image as ImageIcon, FileIcon } from 'lucide-vue-next';
-import Modal from '~/components/Modal.vue';
-import Toast from '~/components/Toast.vue';
 import { useModal, useToast } from '~/composables/useModal';
-import { useAdminData } from '~/composables/useAdminData';
-
 definePageMeta({ layout: 'admin' });
 
-const { confirm, alert, isOpen: isModalOpen, modalConfig, closeModal } = useModal();
-const { showToast, isOpen: isToastOpen, toastConfig, closeToast } = useToast();
-const { mediaItems, mediaCrud, ensureLoaded } = useAdminData();
+const { confirm, alert } = useModal();
+const { showToast } = useToast();
+
 
 const searchQuery = ref('');
 const showUpload = ref(false);
@@ -142,10 +144,10 @@ const downloadFile = (item) => {
 </script>
 
 <template>
-  <div class="p-6">
+  <div class="admin-container">
     <div class="flex items-center justify-between mb-6">
       <div>
-        <h1 class="text-2xl font-bold text-fg">媒体库</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-fg">媒体库</h1>
         <p class="text-muted mt-1">管理您网站的所有媒体文件 · 共 {{ mediaItems.length }} 个文件</p>
       </div>
       <button
@@ -241,73 +243,27 @@ const downloadFile = (item) => {
       </div>
     </div>
 
-    <!-- Upload Modal -->
-    <div v-if="showUpload" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-6">
-      <div class="bg-surface rounded-xl p-6 w-full max-w-md mx-4">
-        <div class="flex items-center justify-between mb-4">
-          <h2 class="text-lg font-semibold text-fg">上传媒体</h2>
-          <button
-            type="button"
-            :disabled="isUploading"
-            class="p-2 hover:bg-surface-2 rounded-lg transition-colors disabled:opacity-50"
-            @click="!isUploading && (showUpload = false)"
-          >
-            <X class="w-5 h-5 text-muted" />
-          </button>
-        </div>
-
-        <div
-          class="border-2 border-dashed rounded-lg p-8 text-center transition-colors"
-          :class="dragOver ? 'border-accent bg-accent/12' : 'border-line'"
-          @dragover="handleDragOver"
-          @dragleave="handleDragLeave"
-          @drop="handleDrop"
-        >
-          <Upload class="w-12 h-12 text-muted mx-auto mb-4" />
-          <p class="text-muted mb-2">拖拽文件到此处，或</p>
-          <label class="px-4 py-2 bg-accent text-accent-fg rounded-lg font-medium hover:bg-accent-700 transition-colors cursor-pointer inline-block">
-            选择文件
-            <input
-              ref="fileInputRef"
-              type="file"
-              accept="image/jpeg,image/png,image/gif,image/webp"
-              class="hidden"
-              :disabled="isUploading"
-              @change="handleFileSelect"
-            />
-          </label>
-          <p class="text-sm text-muted mt-4">支持 JPG、PNG、GIF、WebP 格式，最大 2MB</p>
-        </div>
-
-        <div v-if="isUploading" class="mt-4">
-          <div class="flex justify-between text-xs text-muted mb-1">
-            <span>上传中…</span>
-            <span>{{ uploadProgress }}%</span>
-          </div>
-          <div class="h-2 bg-surface-2 rounded-full overflow-hidden">
-            <div class="h-full bg-accent transition-all" :style="{ width: `${uploadProgress}%` }" />
-          </div>
-        </div>
+    <Dialog :open="showUpload" title="上传媒体" size="sm" :persistent="isUploading" @close="!isUploading && (showUpload = false)">
+      <div
+        class="rounded-xl border-2 border-dashed p-8 text-center transition-colors"
+        :class="dragOver ? 'border-accent bg-accent/10' : 'border-line'"
+        @dragover="handleDragOver"
+        @dragleave="handleDragLeave"
+        @drop="handleDrop"
+      >
+        <Upload class="mx-auto mb-3 h-8 w-8 text-muted" />
+        <p class="text-sm text-muted">拖拽图片到此处，或点击下方按钮选择</p>
+        <label class="mt-4 inline-flex cursor-pointer items-center rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-fg hover:bg-accent-700">
+          选择图片
+          <input ref="fileInputRef" type="file" accept="image/jpeg,image/png,image/gif,image/webp" class="sr-only" :disabled="isUploading" @change="handleFileSelect" />
+        </label>
+        <p class="mt-3 text-xs text-muted">支持 JPG、PNG、GIF、WebP，单张不超过 2MB</p>
       </div>
-    </div>
 
-    <Modal
-      :is-open="isModalOpen"
-      :title="modalConfig.title"
-      :message="modalConfig.message"
-      :type="modalConfig.type"
-      :confirm-text="modalConfig.confirmText"
-      :cancel-text="modalConfig.cancelText"
-      :show-cancel="modalConfig.showCancel"
-      :on-confirm="modalConfig.onConfirm"
-      @close="closeModal"
-    />
-    <Toast
-      :is-open="isToastOpen"
-      :message="toastConfig.message"
-      :type="toastConfig.type"
-      :duration="toastConfig.duration"
-      @close="closeToast"
-    />
+      <div v-if="isUploading" class="mt-5" role="status">
+        <div class="mb-1.5 flex justify-between text-xs text-muted"><span>正在写入媒体库…</span><span class="tabular-nums">{{ uploadProgress }}%</span></div>
+        <div class="h-2 overflow-hidden rounded-full bg-surface-2"><div class="h-full bg-accent transition-all duration-200" :style="{ width: `${uploadProgress}%` }" /></div>
+      </div>
+    </Dialog>
   </div>
 </template>

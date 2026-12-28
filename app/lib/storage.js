@@ -23,6 +23,7 @@ export const STORAGE_KEYS = {
   readingPositions: `${PREFIX}_reading_positions`,
   // 「沉浸阅读」插件的开关（'1' / '0'）
   focusMode: `${PREFIX}_focus_mode`,
+  sidebarCollapsed: `${PREFIX}_sidebar_collapsed`,
 };
 
 // 自定义 CSS / JS / 头尾代码与社交分享设置原来也存在这里，但设置页写的是数据库 ——

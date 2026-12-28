@@ -1,0 +1,61 @@
+{
+  "verdict": "PASS",
+  "riskScore": 0,
+  "filesChanged": 114,
+  "linesAdded": 6335,
+  "linesRemoved": 7326,
+  "findings": [
+    {
+      "level": "INFO",
+      "id": "R4-untracked",
+      "file": "backend/src/modules/auth/routes.js",
+      "line": 0,
+      "title": "业务域 auth 的 Rust 文件存在但未纳入 git 跟踪，diff 视角不可见",
+      "evidence": "backend/rust/src/modules/auth.rs",
+      "suggestion": "提交 Rust 后端目录后本检查才具备完整视野"
+    },
+    {
+      "level": "INFO",
+      "id": "R4-untracked",
+      "file": "backend/src/modules/categories/routes.js",
+      "line": 0,
+      "title": "业务域 categories 的 Rust 文件存在但未纳入 git 跟踪，diff 视角不可见",
+      "evidence": "backend/rust/src/modules/categories.rs",
+      "suggestion": "提交 Rust 后端目录后本检查才具备完整视野"
+    },
+    {
+      "level": "INFO",
+      "id": "R4-untracked",
+      "file": "backend/src/modules/posts/routes.js",
+      "line": 0,
+      "title": "业务域 posts 的 Rust 文件存在但未纳入 git 跟踪，diff 视角不可见",
+      "evidence": "backend/rust/src/modules/posts.rs",
+      "suggestion": "提交 Rust 后端目录后本检查才具备完整视野"
+    },
+    {
+      "level": "INFO",
+      "id": "R4-untracked",
+      "file": "backend/src/modules/smtp/routes.js",
+      "line": 0,
+      "title": "业务域 smtp 的 Rust 文件存在但未纳入 git 跟踪，diff 视角不可见",
+      "evidence": "backend/rust/src/modules/smtp.rs",
+      "suggestion": "提交 Rust 后端目录后本检查才具备完整视野"
+    },
+    {
+      "level": "INFO",
+      "id": "R4-untracked",
+      "file": "backend/src/modules/tags/routes.js",
+      "line": 0,
+      "title": "业务域 tags 的 Rust 文件存在但未纳入 git 跟踪，diff 视角不可见",
+      "evidence": "backend/rust/src/modules/tags.rs",
+      "suggestion": "提交 Rust 后端目录后本检查才具备完整视野"
+    }
+  ],
+  "reasoning": "基于 git diff 逐行证据 + 双栈语义图交叉核对",
+  "meta": {
+    "capability": "review",
+    "mode": "local-heuristic",
+    "model": null,
+    "generatedAt": "2026-12-26T07:56:43.721Z"
+  }
+}

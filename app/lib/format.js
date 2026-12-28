@@ -25,9 +25,32 @@ export function excerptFrom(post, maxLength = 150) {
  * 用 sv-SE 区域是因为它的日期格式天然就是 ISO 形状（`YYYY-MM-DD HH:mm:ss`），
  * 不必手工拼 Intl 的 parts。时区传空则回退到浏览器本地时区。
  */
+/**
+ * 把后端 UTC 时间字符串解析为准确的 Date。
+ * SQLite CURRENT_TIMESTAMP 形如 '2026-12-26 03:00:00'（无时区后缀但语义是 UTC），
+ * 直接 new Date 会被浏览器当本地时间，造成 +8 时区偏差 8 小时。
+ */
+export function parseDateValue(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  if (typeof value === 'number') {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  let text = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(text)) {
+    text = text.replace(' ', 'T');
+    if (!/(Z|[+-]\d{2}:?\d{2})$/i.test(text)) text += 'Z';
+  } else if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    text += 'T00:00:00';
+  }
+  const date = new Date(text);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 export function toZonedIso(value, timeZone) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
+  const date = parseDateValue(value);
+  if (!date) return '';
   const formatter = new Intl.DateTimeFormat('sv-SE', {
     timeZone: timeZone || undefined,
     hour12: false,
@@ -53,13 +76,17 @@ export function toDateTimeInputValue(value, timeZone) {
 
 /** 按站点时区格式化日期时间，用于列表与详情展示。 */
 export function formatDateTime(value, timeZone) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return new Intl.DateTimeFormat('zh-CN', {
-    timeZone: timeZone || undefined,
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(date);
+  const date = parseDateValue(value);
+  if (!date) return '';
+  try {
+    return new Intl.DateTimeFormat('zh-CN', {
+      timeZone: timeZone || undefined,
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(date);
+  } catch {
+    return date.toLocaleString('zh-CN');
+  }
 }
 
 /**
@@ -83,16 +110,11 @@ export function formatBytes(bytes, { base = 1024, decimals = 2, zeroLabel = '0 B
 /**
  * 日期格式化。
  * @param {string|number|Date} value
- * @param {{ style?: 'date'|'datetime'|'time'|'relative', locale?: string }} [options]
+ * @param {{ style?: 'date'|'datetime'|'time'|'relative', locale?: string, timeZone?: string }} [options]
  */
-export function formatDate(value, { style = 'datetime', locale = 'zh-CN' } = {}) {
-  if (value === null || value === undefined || value === '') return '';
-
-  // 后端部分时间戳是 'YYYY-MM-DD HH:MM:SS' 形式，Safari 不接受空格分隔，
-  // 统一替换成 ISO 的 'T' 再解析
-  const normalized = typeof value === 'string' ? value.replace(' ', 'T') : value;
-  const date = normalized instanceof Date ? normalized : new Date(normalized);
-  if (Number.isNaN(date.getTime())) return String(value);
+export function formatDate(value, { style = 'datetime', locale = 'zh-CN', timeZone } = {}) {
+  const date = parseDateValue(value);
+  if (!date) return value ? String(value) : '';
 
   if (style === 'relative') return formatRelativeTime(date, locale);
 
@@ -104,16 +126,22 @@ export function formatDate(value, { style = 'datetime', locale = 'zh-CN' } = {})
       hour: '2-digit', minute: '2-digit',
     },
   }[style] || {};
+  if (timeZone) options.timeZone = timeZone;
 
-  return date.toLocaleString(locale, options);
+  try {
+    return date.toLocaleString(locale, options);
+  } catch {
+    delete options.timeZone;
+    return date.toLocaleString(locale, options);
+  }
 }
 
 /**
  * 相对时间（刚刚 / 5 分钟前 / 3 天前），超过 30 天回退为日期。
  */
 export function formatRelativeTime(value, locale = 'zh-CN') {
-  const date = value instanceof Date ? value : new Date(typeof value === 'string' ? value.replace(' ', 'T') : value);
-  if (Number.isNaN(date.getTime())) return String(value);
+  const date = parseDateValue(value);
+  if (!date) return value ? String(value) : '';
 
   const diffMs = Date.now() - date.getTime();
   if (diffMs < 0) return formatDate(date, { locale });
@@ -168,10 +196,8 @@ const LATIN_WORD = /[A-Za-z0-9][A-Za-z0-9'-]*/g;
  * @param {number} wpm   每分钟阅读量（字），默认 300
  */
 export function estimateReadingMinutes(html, wpm = 300) {
-  const text = String(html || '')
-    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&[a-z#0-9]+;/gi, ' ');
+  // 同时兼容 Markdown 原文与旧 HTML 正文
+  const text = htmlToPlainText(html);
 
   const cjkCount = (text.match(CJK_CHAR) || []).length;
   const wordCount = (text.match(LATIN_WORD) || []).length;

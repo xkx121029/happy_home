@@ -1,24 +1,27 @@
 <script setup>
+import { storeToRefs } from 'pinia';
+import { useTaxonomyStore } from '~/stores/taxonomy';
+const taxonomyStore = useTaxonomyStore();
+const { tags } = storeToRefs(taxonomyStore);
+const tagsCrud = taxonomyStore.tagsCrud;
+const ensureLoaded = (options = {}) => Promise.all([taxonomyStore.ensureTags(options)]);
 /**
  * 标签管理：列表 / 标签云两种视图 + 新建编辑弹窗。
  */
 import { Plus, Search, Edit, Trash2, Tag, Layers, Grid, X } from 'lucide-vue-next';
-import Modal from '~/components/Modal.vue';
-import Toast from '~/components/Toast.vue';
 import { useModal, useToast } from '~/composables/useModal';
-import { useAdminData } from '~/composables/useAdminData';
-
 definePageMeta({ layout: 'admin' });
 
-const { confirm, isOpen: isModalOpen, modalConfig, closeModal } = useModal();
-const { showToast, isOpen: isToastOpen, toastConfig, closeToast } = useToast();
-const { tags, tagsCrud, ensureLoaded } = useAdminData();
+const { confirm } = useModal();
+const { showToast } = useToast();
+
 
 const searchQuery = ref('');
 const showModal = ref(false);
 const editingTag = ref(null);
 const viewMode = ref('list');
 const formData = ref({ name: '', slug: '' });
+const savingForm = ref(false);
 
 onMounted(() => ensureLoaded());
 
@@ -73,7 +76,9 @@ const handleSave = async (data) => {
     }
   } catch (err) {
     showToast(err.message || '保存标签失败', 'error');
+    return false;
   }
+  return true;
 };
 
 const handleSubmit = async () => {
@@ -91,12 +96,10 @@ const handleSubmit = async () => {
     return;
   }
 
-  if (editingTag.value) {
-    await handleSave({ ...editingTag.value, ...formData.value });
-  } else {
-    await handleSave(formData.value);
-  }
-  handleCloseModal();
+  savingForm.value = true;
+  const ok = await handleSave(editingTag.value ? { ...editingTag.value, ...formData.value } : formData.value);
+  savingForm.value = false;
+  if (ok) handleCloseModal();
 };
 
 const handleDelete = async (tag) => {
@@ -116,10 +119,10 @@ const handleDelete = async (tag) => {
 </script>
 
 <template>
-  <div class="p-6">
+  <div class="admin-container">
     <div class="flex items-center justify-between mb-6">
       <div>
-        <h1 class="text-2xl font-bold text-fg">标签管理</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-fg">标签管理</h1>
         <p class="text-muted mt-1">管理您网站的文章标签</p>
       </div>
       <div class="flex items-center gap-3">
@@ -128,6 +131,8 @@ const handleDelete = async (tag) => {
             type="button"
             class="p-2 rounded-md transition-colors"
             :class="viewMode === 'list' ? 'bg-surface text-accent' : 'text-muted hover:text-fg'"
+            aria-label="列表视图"
+            title="列表视图"
             @click="viewMode = 'list'"
           >
             <Grid class="w-4 h-4" />
@@ -136,6 +141,8 @@ const handleDelete = async (tag) => {
             type="button"
             class="p-2 rounded-md transition-colors"
             :class="viewMode === 'cloud' ? 'bg-surface text-accent' : 'text-muted hover:text-fg'"
+            aria-label="标签云视图"
+            title="标签云视图"
             @click="viewMode = 'cloud'"
           >
             <Layers class="w-4 h-4" />
@@ -166,7 +173,7 @@ const handleDelete = async (tag) => {
       </div>
 
       <div v-if="viewMode === 'list'" class="overflow-x-auto">
-        <table class="w-full">
+        <table class="w-full admin-table">
           <thead>
             <tr class="bg-bg">
               <th class="px-4 py-3 text-left text-xs font-medium text-muted uppercase tracking-wider">名称</th>
@@ -191,10 +198,10 @@ const handleDelete = async (tag) => {
               <td class="px-4 py-4 text-sm text-muted">{{ tag.createdAt }}</td>
               <td class="px-4 py-4">
                 <div class="flex items-center justify-end gap-2">
-                  <button type="button" class="p-2 text-muted hover:text-accent hover:bg-accent/12 rounded-lg transition-colors" @click="handleOpenModal(tag)">
+                  <button type="button" class="p-2 text-muted hover:text-accent hover:bg-accent/12 rounded-lg transition-colors" :aria-label="`编辑标签 ${tag.name}`" :title="`编辑标签 ${tag.name}`" @click="handleOpenModal(tag)">
                     <Edit class="w-4 h-4" />
                   </button>
-                  <button type="button" class="p-2 text-muted hover:text-danger hover:bg-danger/12 rounded-lg transition-colors" @click="handleDelete(tag)">
+                  <button type="button" class="p-2 text-muted hover:text-danger hover:bg-danger/12 rounded-lg transition-colors" :aria-label="`删除标签 ${tag.name}`" :title="`删除标签 ${tag.name}`" @click="handleDelete(tag)">
                     <Trash2 class="w-4 h-4" />
                   </button>
                 </div>
@@ -234,70 +241,23 @@ const handleDelete = async (tag) => {
     </div>
 
     <!-- Modal -->
-    <div v-if="showModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div class="bg-surface rounded-xl shadow-xl w-full max-w-md mx-4">
-        <div class="flex items-center justify-between p-4 border-b border-line">
-          <h2 class="text-lg font-semibold text-fg">{{ editingTag ? '编辑标签' : '新建标签' }}</h2>
-          <button type="button" class="p-2 text-muted hover:text-fg rounded-lg hover:bg-surface-2" @click="handleCloseModal">
-            <X class="w-5 h-5" />
-          </button>
+    <Dialog :open="showModal" :title="editingTag ? '编辑标签' : '新建标签'" size="sm" :persistent="savingForm" @close="handleCloseModal">
+      <form id="tag-edit-form" class="space-y-4" @submit.prevent="handleSubmit">
+        <div>
+          <label for="tag-name-input" class="mb-1.5 block text-xs font-medium text-fg">名称 <span class="text-danger">*</span></label>
+          <input id="tag-name-input" type="text" name="name" :value="formData.name" required placeholder="输入标签名称" class="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15" @input="handleInputChange" />
         </div>
-
-        <form class="p-4 space-y-4" @submit.prevent="handleSubmit">
-          <div>
-            <label class="block text-sm font-medium text-fg mb-1">名称 *</label>
-            <input
-              type="text"
-              name="name"
-              :value="formData.name"
-              placeholder="输入标签名称"
-              class="w-full px-4 py-2 border border-line rounded-lg bg-surface text-fg focus:outline-none focus:ring-2 focus:ring-accent"
-              @input="handleInputChange"
-            />
-          </div>
-
-          <div>
-            <label class="block text-sm font-medium text-fg mb-1">Slug *</label>
-            <input
-              type="text"
-              name="slug"
-              :value="formData.slug"
-              placeholder="tag-slug"
-              class="w-full px-4 py-2 border border-line rounded-lg bg-surface text-fg focus:outline-none focus:ring-2 focus:ring-accent font-mono text-sm"
-              @input="handleInputChange"
-            />
-            <p class="mt-1 text-xs text-muted">URL友好的标识符</p>
-          </div>
-
-          <div class="flex justify-end gap-3 pt-4">
-            <button type="button" class="px-4 py-2 text-muted hover:bg-surface-2 rounded-lg font-medium transition-colors" @click="handleCloseModal">
-              取消
-            </button>
-            <button type="submit" class="px-4 py-2 bg-accent text-accent-fg rounded-lg font-medium hover:bg-accent-700 transition-colors">
-              {{ editingTag ? '保存修改' : '创建标签' }}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <Modal
-      :is-open="isModalOpen"
-      :title="modalConfig.title"
-      :message="modalConfig.message"
-      :type="modalConfig.type"
-      :confirm-text="modalConfig.confirmText"
-      :cancel-text="modalConfig.cancelText"
-      :show-cancel="modalConfig.showCancel"
-      :on-confirm="modalConfig.onConfirm"
-      @close="closeModal"
-    />
-    <Toast
-      :is-open="isToastOpen"
-      :message="toastConfig.message"
-      :type="toastConfig.type"
-      :duration="toastConfig.duration"
-      @close="closeToast"
-    />
+        <div>
+          <label for="tag-slug-input" class="mb-1.5 block text-xs font-medium text-fg">Slug <span class="text-danger">*</span></label>
+          <input id="tag-slug-input" type="text" name="slug" :value="formData.slug" required placeholder="tag-slug" class="h-10 w-full rounded-lg border border-line bg-surface px-3 font-mono text-sm text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15" @input="handleInputChange" />
+        </div>
+      </form>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <Button variant="outline" :disabled="savingForm" @click="handleCloseModal">取消</Button>
+          <Button type="submit" form="tag-edit-form" :loading="savingForm">{{ editingTag ? '保存修改' : '创建标签' }}</Button>
+        </div>
+      </template>
+    </Dialog>
   </div>
 </template>

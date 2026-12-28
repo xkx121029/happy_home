@@ -1,0 +1,15 @@
+{
+  "verdict": "PASS",
+  "riskScore": 0,
+  "filesChanged": 112,
+  "linesAdded": 6317,
+  "linesRemoved": 7362,
+  "findings": [],
+  "reasoning": "基于 git diff 逐行证据 + Rust 语义图与契约交叉核对",
+  "meta": {
+    "capability": "review",
+    "mode": "local-heuristic",
+    "model": null,
+    "generatedAt": "2026-12-28T12:44:06.070Z"
+  }
+}

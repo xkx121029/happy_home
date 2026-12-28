@@ -4,8 +4,11 @@
  * 正文重渲染后监听依然有效，不需要重新绑定。
  */
 import { X } from 'lucide-vue-next';
+import { useDialogFocus } from '~/composables/useDialogFocus';
 
 const viewing = ref(null);
+const panelRef = ref(null);
+useDialogFocus(computed(() => Boolean(viewing.value)), panelRef, () => { viewing.value = null; });
 
 function onRootClick(event) {
   const target = event.target;
@@ -20,21 +23,16 @@ onMounted(() => {
   root = document.querySelector('.rich-text');
   if (!root) return;
   root.addEventListener('click', onRootClick);
-  root.style.cursor = 'zoom-in';
+  root.classList.add('hh-lightbox-enabled');
 });
 
 onBeforeUnmount(() => {
   if (!root) return;
   root.removeEventListener('click', onRootClick);
-  root.style.cursor = '';
+  root.classList.remove('hh-lightbox-enabled');
 });
 
-const onKeyDown = (event) => {
-  if (event.key === 'Escape') viewing.value = null;
-};
 
-onMounted(() => window.addEventListener('keydown', onKeyDown));
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown));
 </script>
 
 <template>
@@ -42,7 +40,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown));
        图上的文字同理用白色，跟随主题反而会在暗色模式下变成深色字压深色底。 -->
   <div
     v-if="viewing"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+    class="fixed inset-0 z-modal flex items-center justify-center bg-black/80 p-4"
     role="dialog"
     aria-modal="true"
     aria-label="查看大图"
@@ -56,11 +54,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown));
     >
       <X class="w-5 h-5" />
     </button>
+    <div ref="panelRef" tabindex="-1" class="outline-none">
     <img
       :src="viewing.src"
       :alt="viewing.alt"
       class="max-h-full max-w-full rounded-lg object-contain"
       @click.stop
     />
+    </div>
   </div>
 </template>

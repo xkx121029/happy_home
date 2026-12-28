@@ -11,10 +11,9 @@
  * 检查范围只到类名属性值内部，所以 alert 文案、注释、CustomCSS 里的
  * CSS 示例文本都不会被误报。
  *
- * 批次 1 起扫描根从 src/ 换成 app/（新 Nuxt 应用），属性名同时认 React 的
- * className 与 Vue 的 class / :class / v-bind:class —— :class 的值是 JS 表达式，
+ * 扫描根固定为 app/（Nuxt 应用），属性名同时认 className 与 Vue 的
+ * class / :class / v-bind:class —— :class 的值是 JS 表达式，
  * 因此额外抽一遍字符串字面量，才能覆盖 {'bg-gray-100': active} 这类写法。
- * 旧的 src/ 只剩迁移期兼容层（纯 re-export），本脚本不再扫它。
  *
  * 用法：npm run check:tokens
  */

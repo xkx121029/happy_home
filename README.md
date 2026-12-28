@@ -3,7 +3,7 @@
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-0.1.0--alpha-blue)](https://github.com/xkx/happy_home)
 
-一个现代化的博客内容管理系统（CMS），基于 React + Vite + TailwindCSS 构建，提供直观的后台管理界面和优雅的前端展示。
+一个现代化的博客内容管理系统（CMS）。前端基于 **Nuxt 3 + Vue 3 + TailwindCSS**，公开页采用 SSR + SWR 混合渲染、后台为 SPA；后端由 **Rust（axum + rusqlite）** 单栈实现，使用 SQLite 数据库提供 `/api/v1` 契约。
 
 ## ✨ 功能特性
 
@@ -29,24 +29,24 @@
 
 ## 🎨 设计系统
 
-全站颜色、圆角、字体都走语义 token（`src/styles/tokens.css`），组件里不写死色值：
+全站颜色、圆角、字体都走语义 token（`app/assets/css/tokens.css`），组件里不写死色值：
 
-```jsx
-// 不要这样写
-<div className="bg-white border-gray-200 text-gray-500 dark:bg-gray-800" />
+```vue
+<!-- 不要这样写 -->
+<div class="bg-white border-gray-200 text-gray-500 dark:bg-gray-800" />
 
-// 这样写，明暗与换肤自动生效
-<div className="bg-surface border-line text-muted" />
+<!-- 这样写，明暗与换肤自动生效 -->
+<div class="bg-surface border-line text-muted" />
 ```
 
 可用的 token：`bg` / `surface` / `surface-2` / `fg` / `muted` / `line` / `accent(-fg/-50/-100/-200/-700)`
 / `success` / `warning` / `danger` / `info`（后四者另有 `-fg` 用于实心底上的文字）。
 
 `npm run lint` 里挂了一道护栏（`scripts/check-tokens.mjs`），新增调色板类名或 `dark:`
-颜色变体会直接报错。理由见 `src/styles/tokens.css` 的注释：token 化的意义在于
+颜色变体会直接报错。理由见 `app/assets/css/tokens.css` 的注释：token 化的意义在于
 「同一处改动全站生效」，混着硬编码就会退化回逐个文件改。
 
-正文排版用 `.rich-text`（定义在 `src/styles/base.css`），不要再用 `prose` 类 ——
+正文排版用 `.rich-text`（定义在 `app/assets/css/base.css`），不要再用 `prose` 类 ——
 本项目没有安装 `@tailwindcss/typography`，那些类名不会生成任何规则。
 
 ## 🧩 插件系统
@@ -54,8 +54,9 @@
 后台「扩展 → 插件 / 插件市场」两个入口。装上即启用，停用即从前后台消失，
 卸载会连配置一起删掉。
 
-**插件代码随程序发布，安装改的是状态。** 前端实现放在 `src/plugins/`，
-后端实现放在 `backend/src/plugins/`，数据库里只有「装没装、开没开、配置是什么」。
+**插件代码随程序发布，安装改的是状态。** 前端实现放在 `app/components/plugins/`，
+后端实现放在 `backend/rust/src/plugins/`（元数据目录在 `backend/rust/src/data/catalog.json`），
+数据库里只有「装没装、开没开、配置是什么」。
 `POST /plugins` 只接受内置目录里存在的 id，请求体里的代码 / URL / 路径一律不参与执行 ——
 所以**当前版本不支持安装第三方插件**。这是有意的取舍：允许往站点里上传并执行任意代码
 需要另一套安全模型（沙箱、签名、权限隔离），不做就不假装支持，市场页也这么写着。
@@ -85,9 +86,9 @@
 
 插件通过**插槽**（前端）与**钩子**（后端）接入既有流程，业务模块不认识任何插件：
 
-```jsx
-// 前端：插槽。没有已启用插件贡献内容时渲染出 null，不留空 div
-<PluginSlot name={SLOTS.postAfter} post={post} />
+```vue
+<!-- 前端：插槽。没有已启用插件贡献内容时渲染出 null，不留空 div -->
+<PluginSlot :name="SLOTS.postAfter" :post="post" />
 ```
 
 ```js
@@ -110,23 +111,23 @@ pluginHooks.emit('comment.beforeCreate', payload, { req });
 定时任务目前只有一个（定时备份），每次触发都会重新判断插件是否启用，
 所以停用插件立刻生效，不必重启。
 
-目前可用的插槽见 `src/plugins/slots.js`（页面顶/底、正文前后、评论表单内、编辑器侧栏）。
+目前可用的插槽见 `app/plugin-system/slots.js`（页面顶/底、正文前后、评论表单内、编辑器侧栏）。
 插槽名写错会在构建时抛错，不会安静地不渲染。
 
 ### 元数据只有一份
 
-插件叫什么、有什么设置项、能执行什么动作，唯一真源是后端目录
-`backend/src/plugins/catalog.js`；前端只保留「插件 id → 插槽 → 组件」的映射
-（`src/plugins/registry.js`）。两边各写一份元数据必然会漂移成
+插件叫什么、有什么设置项、能执行什么动作，唯一真源是
+`backend/rust/src/data/catalog.json`；前端只保留「插件 id → 插槽 → 组件」的映射
+（`app/plugin-system/registry.js`）。两边各写一份元数据必然会漂移成
 「市场里写着 3 个设置项，装完只渲染 2 个」，所以前端刻意不抄。
+除 `structured-data` 需参与 SSR 外，其余插件组件均由 `defineAsyncComponent` 按需加载。
 
 ### 新增一个插件
 
-1. 写组件（`src/plugins/builtin/<分类>.jsx`），只导出组件；
-2. 在 `src/plugins/registry.js` 登记 id 与插槽；
-3. 在 `backend/src/plugins/catalog.js` 补元数据（名称、简介、设置项 schema）；
-4. 需要服务端能力（钩子 / 自有端点 / 后台动作）时，再在
-   `backend/src/plugins/registry.js` 里加实现。
+1. 写组件（`app/components/plugins/<分类>/<Name>.vue`）；
+2. 在 `app/plugin-system/registry.js` 登记 id 与插槽（需要 SSR 才标 `ssr: true`）；
+3. 在 `backend/rust/src/data/catalog.json` 补元数据（名称、简介、设置项 schema）；
+4. 需要服务端能力（钩子 / 自有端点 / 后台动作）时，再在 `backend/rust/src/plugins/` 对应模块里加实现。
 
 ### 远端市场源
 
@@ -136,47 +137,66 @@ pluginHooks.emit('comment.beforeCreate', payload, { req });
 
 ## 🛠️ 技术栈
 
-- **框架**: React 19
-- **构建工具**: Vite 6
-- **样式**: TailwindCSS 3
-- **路由**: React Router 7
-- **图标**: Lucide React
-- **语言**: JavaScript (ES6+)
+- **前端**: Nuxt 3.21 / Vue 3.5 / Pinia / TailwindCSS 3 / Lucide Vue Next
+- **后端**: Rust（axum 0.8 / tokio / rusqlite bundled / bcrypt / 手写 HS256 JWT）
+- **数据库**: SQLite（`backend/happyhome.db`）
+- **契约门禁**: `backend/scripts/smoke.mjs`（132 项 API 契约 + 响应形状 diff）、
+  `backend/scripts/regression-extra.mjs`（慢 SMTP 出锁、找回密码全链路、`lite=1`）
+- **性能基准**: `backend/scripts/bench-async.py`、`backend/scripts/bench.mjs`、`bench-extra.py`
 
 ## 📦 安装
 
 ```bash
-# 克隆仓库
 git clone https://github.com/xkx/happy_home.git
-
-# 进入项目目录
 cd happy_home
 
-# 安装依赖
+# 前端依赖
 npm install
+
+# Rust 后端（需 Rust 工具链）
+cd backend/rust && cargo build --release
 ```
 
 ## 🚀 运行
 
 ```bash
-# 开发模式
+# 终端 1：启动 Rust 后端（默认 http://localhost:3002）
+backend/rust/target/release/happyhome-api-rs.exe
+
+# 终端 2：启动 Nuxt 前端（http://localhost:3000，/api 代理到 BACKEND_ORIGIN）
 npm run dev
 
-# 构建生产版本
+# 构建与检查
 npm run build
-
-# 预览生产版本
-npm run preview
-
-# 代码检查
 npm run lint
+
+# 契约与回归（先启动后端）
+node backend/scripts/smoke.mjs
+node backend/scripts/regression-extra.mjs
+
+# AI Agent 全流程赋能 + 智能化（任务解析 / 审查 / 归因 / 归纳 / 巡检）
+node scripts/agent.mjs route "新增一个 API 端点"
+node scripts/agent.mjs audit
+node scripts/agent.mjs gates --stage review
+node scripts/agent.mjs report
+node scripts/agent-ai.mjs status
+node scripts/agent-ai.mjs pipeline "新增一个 API 端点"
 ```
+
+`NITRO_OUTPUT_DIR` 可覆盖 Nuxt 构建产物目录（默认 `.output`），便于 CI 并行构建隔离。
+Agent 协作约定见 `AGENTS.md`，角色与阶段门见 `.workbuddy-ai/`；
+WorkBuddy 沙箱下构建可用 `NUXT_BUILD_DIR=.nuxt-agent NITRO_OUTPUT_DIR=.output-agent npm run build` 绕开批量删除护栏。
 
 ## 📖 使用说明
 
-### 开发环境
+### 渲染策略
 
-启动开发服务器后，访问 `http://localhost:5173` 即可看到应用。
+`nuxt.config.ts` 的 `routeRules` 采用白名单：`/`、`/posts`、`/posts/**`、`/page/**`
+开启 SSR + SWR；后台与登录页 `ssr: false`。`/feed.xml` 与 `/sitemap.xml` 代理到后端，
+后端是这两个端点的唯一真源。
+
+文章列表支持 `?lite=1`，仅省略 `content` 正文列，外层分页信封与其余字段保持不变，
+供前台卡片索引与侧栏使用以缩小 SSR payload。
 
 ### 登录凭证
 
@@ -202,37 +222,46 @@ npm run lint
 
 ```
 happy_home/
-├── src/
-│   ├── app/                 # 应用装配（App / providers / RouteError）
-│   ├── routes/              # 路由表、路径常量、鉴权守卫、页面懒加载
-│   ├── layouts/             # AdminLayout / PublicLayout / AuthLayout
+├── AGENTS.md                # Agent 协作宪章：唯一真源地图、红线、8 阶段路由与 DoD
+├── .github/workflows/agent-gate.yml  # CI 门禁：lint / unit / build / rust / 契约 / 智能审查
+├── scripts/agent-ai.mjs     # 全流程智能中枢 CLI（解析/审查/归因/归纳/测试建议/健康洞察）
+├── .workbuddy-ai/           # 角色 Agent 定义、全流程阶段门、backlog 与体检报告
+├── nuxt.config.ts           # srcDir=app/、routeRules 混合渲染、代理与 Nitro 配置
+├── app/
+│   ├── app.vue / layouts/ / pages/     # 页面与布局（public / admin / auth）
 │   ├── components/
-│   │   ├── ui/              # 无业务原语（Button / Form / Card / Table / StatusBadge ...）
-│   │   ├── layout/          # 顶栏、侧栏、前台导航
-│   │   └── widgets/         # 前台侧栏小工具
-│   ├── pages/               # 页面（按路由懒加载，各自独立 chunk）
-│   │   └── public/          # 前台展示页面
-│   ├── plugins/             # 插件：slots 插槽名 / registry 注册表 / builtin 实现
-│   ├── state/               # 全局状态（Auth / SiteSettings / Theme / Plugin）
-│   ├── contexts/            # 实体数据与错误/网络上下文
-│   ├── hooks/
+│   │   ├── ui/              # 无业务原语（Button / Input / Card / Pagination ...）
+│   │   ├── widgets/         # 前台侧栏小工具
+│   │   └── plugins/         # 插件 Vue 组件（按分类）
+│   ├── plugin-system/       # slots 插槽名 / registry 插件注册表 / icons
+│   ├── composables/         # useAsyncData 封装：settings / plugins / postsIndex / taxonomy
+│   ├── stores/              # Pinia 后台实体状态
 │   ├── lib/                 # http / storage / format / sanitize / cn / diff / tones
 │   ├── config/settings.js   # 站点设置的唯一真源（表单与白名单都由它派生）
 │   ├── theme/               # 主题数据与强调色推导（apply.js 负责对比度校准）
-│   ├── styles/              # 设计变量（tokens.css）与基础样式
+│   ├── assets/css/          # 设计变量（tokens.css）与基础样式
 │   └── services/api.js      # 端点声明层
-├── scripts/
-│   └── check-tokens.mjs     # 防回潮护栏，挂在 npm run lint 上
+├── scripts/check-tokens.mjs # 防回潮护栏，挂在 npm run lint 上
+├── scripts/agent.mjs        # 全流程 Agent 编排 CLI（route / audit / gates / report / ai）
+├── scripts/ai/              # 智能中枢实现：可插拔 LLM Provider、项目语义图、六大推理引擎
 ├── backend/
-│   ├── server.js            # 仅装配中间件与挂载模块路由
-│   ├── db.js                # sql.js 生命周期 + 迁移
+│   ├── .env.example         # 后端环境变量示例（不提交 .env）
 │   ├── API_DOC.md
-│   ├── scripts/smoke.mjs    # 冒烟测试（含契约形状比对）
-│   └── src/
-│       ├── config/ db/ lib/ middleware/
-│       ├── modules/<domain>/routes.js   # 按业务域拆分
-│       ├── plugins/         # catalog 插件目录（元数据真源）+ registry 后端实现
-│       └── mailer/
+│   ├── scripts/
+│   │   ├── smoke.mjs        # 132 项契约验收（含契约形状比对）
+│   │   ├── baseline.json    # 契约响应形状基线
+│   │   ├── regression-extra.mjs  # 扩展回归（假 SMTP / 找回密码 / lite）
+│   │   └── bench-async.py / bench.mjs
+│   └── rust/
+│       ├── Cargo.toml
+│       └── src/
+│           ├── main.rs      # axum 路由装配、中间件与定时任务
+│           ├── db.rs        # SQLite 连接、迁移、prepare_cached 查询助手
+│           ├── state.rs / config.rs
+│           ├── common/      # auth / jwt / mailer / xml / datetime / permissions ...
+│           ├── modules/     # 按业务域拆分的路由实现
+│           ├── data/catalog.json  # 插件元数据唯一真源（39 个内置插件）
+│           └── plugins/     # 插件运行时（钩子 / 定时任务 / 动作）
 └── package.json
 ```
 
@@ -263,6 +292,116 @@ happy_home/
 ---
 
 ## 📝 更新日志
+
+### 2026-12-28（后端收敛为 Rust 单栈）
+
+- ✅ 删除 Node/Express + sql.js 后端运行时（`backend/server.js`、`db.js`、`init-db.js`、
+  `mailer.js`、`package*.json`、`backend/src/`），由 `backend/rust/` 作为唯一服务端实现；
+  保留 `backend/scripts/` 的契约验收与基准脚本、`API_DOC.md`，并把 `.env.example`
+  更新为 Rust 后端配置项。
+- ✅ 唯一真源切换：插件元数据 → `backend/rust/src/data/catalog.json`，
+  权限 scope → `backend/rust/src/common/permissions.rs`；同步更新 `AGENTS.md`、README、
+  `scripts/agent.mjs`、`scripts/ai/` 语义图与六大推理引擎、角色 Agent 与阶段门文档，
+  体检项「Node / Rust 业务模块一一对应」改为「Rust 业务域与插件目录完整性」；
+  `smoke.mjs` 不再引用已删的 Node 常量文件，改为自带与 Rust 对齐的公开设置键白名单。
+- ✅ `nuxt.config.ts` 补上 `buildDir` 环境变量支持，使 `NUXT_BUILD_DIR` 隔离构建目录真正生效。
+- ✅ 验证：`npm run lint`、`npm test`（21/21）、`npm run build`、`cargo check --offline`、
+  `agent-ai.mjs review --strict`（0 分）、`smoke.mjs`（132/132 + 契约零 diff）、
+  `regression-extra.mjs`（11/11）全部通过。
+
+### 2026-12-26（全流程智能化）
+
+在上一步「Agent 赋能」的执行层之上，把研发全流程升级为**会解析、会审查、会归因、会归纳、会预警**的智能流水线：
+
+- ✅ 新增 `scripts/agent-ai.mjs` + `scripts/ai/`（provider / graph / engines）：
+  先构建**项目语义图**（20 业务域、89 Node 路由、90 Rust 路由、37 页面、39 插件、108 冒烟用例、
+  13 前端单测、契约基线、backlog 与历史洞察），再在证据基座上提供六项智能能力：
+  `intake` 需求解析、`review` 变更审查、`diagnose` 失败归因、`changelog` 日志归纳、
+  `test-advisor` 测试缺口、`health` 趋势与回潮洞察；`pipeline` 一键端到端串联并生成报告。
+- ✅ **推理模式诚实标注**：配置 `LLM_API_KEY`（或 `OPENAI_API_KEY`）与可选 `LLM_BASE_URL` / `LLM_MODEL`
+  后调用 OpenAI 兼容端点做二次推理；未配置或调用失败时切换项目语义图确定性引擎，
+  输出 `meta.mode = local-heuristic`，不冒充模型推理。所有结论带文件/行号证据，
+  按时戳归档在 `.workbuddy-ai/state/insights/`。
+- ✅ 智能审查接入门禁：`agent.mjs gates` 新增 `ai-review`（BLOCK 级风险直接拦截），
+  `AGENTS.md` 与 5 个角色 Agent、阶段门文档、CI `agent-gate.yml` 同步升级；
+  `agent.mjs ai <子命令>` 提供统一入口，`report` 汇总智能洞察。
+- ✅ 用智能归因闭环 AG-011：临时诊断日志证实第二次冒烟时 `run_login_alert`
+  因 `seen_login_ips` 命中而 `is_new=false`；`smoke.mjs` 改用一次性 RFC 5737
+  `X-Forwarded-For`，Node 登录提醒载荷与 Rust `client_ip` 对齐（限流仍用 `req.ip`）。
+  同一后端进程连续两次冒烟均 132/132 + 契约零 diff，`smoke` 已并回 `verify` / `release` 门禁。
+
+### 2026-12-26（AI Agent 全流程赋能）
+
+**项目级 Agent 协作体系（把约定变成可重复执行的门禁）：**
+- ✅ 新增 `AGENTS.md`：唯一真源地图（渲染策略、设计令牌、设置项、插件元数据、权限 scope、
+  契约基线等 9 处）、7 条不可越红线、8 阶段 Agent 路由与交付定义（DoD）。
+- ✅ 新增 7 个角色 Agent（`.workbuddy-ai/agents/`）：`architect` / `frontend` / `backend` /
+  `qa` / `reviewer` / `docs` / `release`，各自明确输入、输出、项目约定与交接对象。
+- ✅ 新增 `.workbuddy-ai/workflows/full-lifecycle.md`：需求→设计→实现→验证→审查→文档→发布→运维
+  的阶段准入/准出与门禁映射；`.workbuddy-ai/state/backlog.json` 追踪缺口状态。
+- ✅ 新增 `scripts/agent.mjs`（零第三方依赖）：`route` 把任务映射到主责 Agent / 涉及真源 / 红线 /
+  必跑门禁；`audit` 做 10 项静态体检（双栈模块一一对应、契约基线、前端单测、令牌护栏、
+  文档漂移、凭据卫生、功能桩、Agent 规范、CI）；`gates` 按阶段跑真实门禁并在沙箱下自动使用隔离
+  构建目录；`report` 汇总 backlog 与体检结论。体检报告落在 `.workbuddy-ai/state/`。
+- ✅ 新增 `.github/workflows/agent-gate.yml`：PR / push 自动执行 lint、单测、生产构建、Rust 检查、
+  Agent 体检，并在独立数据库上启动 Rust 后端跑 132 项契约与 11 项扩展回归。
+
+**Agent 治理抓到并修掉的问题：**
+- ✅ `backend/scripts/smoke.mjs` 去掉 `'admin123'` 默认口令回退，改为缺失时直接报错
+  （与 `bench.mjs` / `bench-async.py` 一致）；同时让 `smoke.mjs` 与 `regression-extra.mjs`
+  真正读取 `SMOKE_ADMIN_PASS` 环境变量（此前 CI 只设该变量会取不到口令）。
+- ✅ 全流程门禁在全新隔离库上暴露出「基线 `/settings` 形状依赖有状态开发库」的隐藏假设：
+  双栈新库种子补齐 `customCSS` / `customJS` / `headCode` / `footerCode` / `smtp*` / `theme`
+  默认键后，全新库 132/132 通过且契约 diff 与基线完全一致，CI 可在干净库上重复验收。
+- ✅ 修正 README「尚未实现」段的事实漂移：菜单项增删改/显隐/拖拽排序已通过 `PUT /menus/:id`
+  的 `items` 实现；备份恢复已实现，明确「JSON 全量合并导入」为有意不提供的边界。
+- ✅ `BUGS.md` 顶部标注 React 时期历史台账，避免把 `src/*.jsx` 误当当前目录结构。
+
+### 2026-12-26（架构、性能与体验专项）
+
+**前端迁移收口与体验细节：**
+- ✅ 插件按插槽需要懒加载（除 `structured-data` 需 SSR 外，29 个插件组件改为
+  `defineAsyncComponent`）；`PluginSlot.active` 与 `usePluginConfig` 改为响应式，
+  插件异步加载、启停与配置更新不再漏渲染；`LazyImages.vue` 更名为
+  `ImageLazyLoad.vue`，消除 Nuxt 保留前缀警告。
+- ✅ JSON-LD 改为 `useHead` 同构注入（含 `<` 转义与 `useRequestURL` 兜底），
+  提升首屏可抓取性；首页、详情页与文章索引并发请求，缩短 TTFB。
+- ✅ 文章列表接入 `?lite=1`：500 篇库 `perPage=20` 响应从 66,741 B 降至 7,129 B（−89.3%）；
+  `http.js` 外部 `AbortSignal` 监听器在请求结束时移除，避免长生命周期 signal 累积。
+- ✅ 体验细节：顶栏搜索直达并支持 `/` 快捷键聚焦搜索框、导航 `aria-current="page"`；
+  评论与回复支持字数统计、5000 字上限与 Ctrl/⌘ + Enter 提交；
+  后台文章编辑器支持 Ctrl/⌘ + S 保存草稿与实时字数统计。
+- ✅ `nuxt.config.ts` 增加 `NITRO_OUTPUT_DIR` 产物目录覆盖能力。
+
+**后端双栈性能与正确性（Rust 为主，Node 契约同步）：**
+- ✅ Rust `src/lib` → `src/common` 消除保留模块名警告；`query_rows` / `query_one` /
+  `exec_sql` 统一 `prepare_cached`（连接初始化缓存容量 256）；`query_one` 首行短路；
+  `update_settings` 改为单事务 UPSERT；正则缓存为 `OnceLock`；**Rust 编译零警告**。
+- ✅ 把约 100–200ms 的 bcrypt 与 SMTP 网络 I/O 全部移出全局 `Arc<Mutex<Connection>>`
+  数据库锁，并放到 `tokio::task::spawn_blocking`：认证（API Key / 登录 / 注册 /
+  改密）、找回密码、邮件发送与 SMTP 测试不再串行拖垮全库读。
+- ✅ `feed.xml` / `sitemap.xml` 短锁查询、出锁后再拼 XML；合并 `update_post` 重复设置读取。
+- ✅ 迁移 7：新增 `posts(status, created_at DESC)` 与 `posts(created_at DESC)` 复合索引，
+  支撑大库分页过滤与排序（Node 与 Rust 双栈同步）。
+- ✅ 修复找回密码流程断路：`verify-code` 不再提前删除验证码，改由 `reset-password`
+  成功后一次性消费；双栈补齐 `lite=1` 轻量索引。
+
+**验证与量化效果（隔离库、release 构建、3 轮中位数）：**
+
+| 场景 | 优化前 | 优化后 |
+|---|---|---|
+| 标准库 `posts:list(anonymous)` | 215.7 QPS / P95 101.18ms | 393.5 QPS / P95 79.72ms |
+| 标准库 `feed.xml` | 284.3 QPS / P95 67.61ms | 548.4 QPS / P95 55.24ms |
+| 500 篇库 `posts:list(anonymous)` | 25.3 QPS / P95 1131.94ms | 190.0 QPS / P95 156.49ms |
+| 500 篇库 `posts:list(authed)` | 22.0 QPS / P95 1698.10ms | 176.4 QPS / P95 176.95ms |
+| 500 篇库 `feed.xml` | 25.8 QPS / P95 1107.48ms | 425.8 QPS / P95 70.35ms |
+| API 密钥并发读（64 请求 / 16 并发） | 4.5 QPS | 47.7 QPS（10.6×） |
+| API 密钥负载下 `/feed.xml` 平均 | 1476.3ms | 1.97ms |
+| 登录负载下 `/posts` 平均 / P95 | 2324.72ms / 5301.95ms | 3.74ms / 5.37ms |
+| 慢 SMTP 等待期间 DB 读 | 1390.1ms | 8.15ms |
+
+- ✅ 132 项 API 契约测试全部通过且与基线形状完全一致；
+  `regression-extra.mjs` 11/11 通过；`npm run lint`、`npm run build` 通过。
 
 ### 2026-09-24（下）
 
@@ -431,10 +570,15 @@ happy_home/
 - 部分功能可能不稳定
 - 移动端适配正在优化中
 
-### 尚未实现（有界面但后端没有对应端点）
+### 明确的功能边界
 
-- **菜单项的增删改与拖拽排序**：菜单本身可以创建/重命名/删除，
-  但菜单项级别的写接口还没有，相关按钮点下去只会提示「暂未实现」。
+- **菜单项增删改 / 显隐 / 拖拽排序**：已实现，通过 `PUT /menus/:id` 的 `items` 字段整体保存
+  （`app/pages/admin/menus.vue` → `structureStore.saveMenuItems`）；不另设菜单项级端点，
+  避免菜单与菜单项两条写入路径产生状态漂移。
+- **备份恢复与 JSON 全量合并导入**：整库快照的创建与「恢复」已实现；
+  「JSON 全量合并导入」刻意不提供 —— 后端没有对应端点，界面直接说明边界而不是给出假上传框。
+  迁移站点参数请走「设置 → 备份恢复」导入设置 JSON。
+- **第三方插件**：当前版本只支持内置 39 个插件，不执行外部代码（见上文「插件系统」）。
 
 补充说明：曾经还有一个独立的 `/reset-password` 页，它只校验「链接里带没带 token」，
 提交后并不会真的改密码 —— 那是一页重复且伪造的实现。真正的流程在

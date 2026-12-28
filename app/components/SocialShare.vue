@@ -1,11 +1,7 @@
 <script setup>
-/**
- * 社交分享按钮组。
- *
- * react 版叫 `style` 的 prop 在 Vue 里与原生 style 属性冲突，改名为 styleName。
- * 微信分享没有网页版，弹二维码；其余平台开分享窗。
- */
 import { Link2, Check, Share2, ExternalLink } from 'lucide-vue-next';
+import Dialog from '~/components/ui/Dialog.vue';
+import Button from '~/components/ui/Button.vue';
 
 const props = defineProps({
   url: { type: String, required: true },
@@ -18,171 +14,145 @@ const props = defineProps({
   position: { type: String, default: 'bottom' },
 });
 
-// 使用通用图标替代不存在的社交图标
+// 使用品牌强调色作悬停提示；品牌色不参与界面语义色阶
 const sharePlatforms = {
-  wechat: {
-    name: '微信',
-    icon: Share2,
-    color: '#07c160',
-  },
+  wechat: { name: '微信', icon: Share2, color: '#07c160' },
   weibo: {
-    name: '微博',
-    icon: Share2,
-    color: '#e6162d',
-    getUrl: (url, title) => `http://service.weibo.com/share/share.php?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`,
+    name: '微博', icon: Share2, color: '#e6162d',
+    getUrl: (url, title) => `https://service.weibo.com/share/share.php?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`,
   },
   qq: {
-    name: 'QQ',
-    icon: Share2,
-    color: '#1296db',
-    getUrl: (url, title, excerpt) => `http://sns.qzone.qq.com/cgi-bin/qzshare/cgi_qzshare_onekey?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}&summary=${encodeURIComponent(excerpt)}`,
+    name: 'QQ', icon: Share2, color: '#1296db',
+    getUrl: (url, title) => `https://connect.qq.com/widget/shareqq/index.html?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`,
   },
   qzone: {
-    name: 'QQ空间',
-    icon: Share2,
-    color: '#ffc107',
-    getUrl: (url, title, excerpt) => `http://sns.qzone.qq.com/cgi-bin/qzshare/cgi_qzshare_onekey?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}&summary=${encodeURIComponent(excerpt)}`,
+    name: 'QQ空间', icon: Share2, color: '#ffc107',
+    getUrl: (url, title, excerpt) => `https://sns.qzone.qq.com/cgi-bin/qzshare/cgi_qzshare_onekey?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}&summary=${encodeURIComponent(excerpt)}`,
   },
   facebook: {
-    name: 'Facebook',
-    icon: ExternalLink,
-    color: '#1877f2',
+    name: 'Facebook', icon: ExternalLink, color: '#1877f2',
     getUrl: (url) => `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`,
   },
   twitter: {
-    name: 'Twitter',
-    icon: ExternalLink,
-    color: '#1da1f2',
+    name: 'X / Twitter', icon: ExternalLink, color: '#1da1f2',
     getUrl: (url, title) => `https://twitter.com/intent/tweet?url=${encodeURIComponent(url)}&text=${encodeURIComponent(title)}`,
   },
   linkedin: {
-    name: 'LinkedIn',
-    icon: ExternalLink,
-    color: '#0a66c2',
-    getUrl: (url, title, excerpt) => `https://www.linkedin.com/shareArticle?mini=true&url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}&summary=${encodeURIComponent(excerpt)}`,
+    name: 'LinkedIn', icon: ExternalLink, color: '#0a66c2',
+    getUrl: (url, title) => `https://www.linkedin.com/shareArticle?mini=true&url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`,
   },
 };
 
 defineExpose({ sharePlatforms });
 
 const copied = ref(false);
-const showQR = ref(null);
+// 悬停气泡与点击弹窗拆开：此前共用 showQR 导致悬停直接弹全屏遮罩、移开鼠标又关闭
+const hoverPlatform = ref(null);
+const wechatModalOpen = ref(false);
+
+let copiedTimer = null;
+onBeforeUnmount(() => clearTimeout(copiedTimer));
 
 const handleShare = (platform) => {
-  const platformInfo = sharePlatforms[platform];
-  if (!platformInfo) return;
-
+  const info = sharePlatforms[platform];
+  if (!info) return;
   if (platform === 'wechat') {
-    showQR.value = platform;
+    hoverPlatform.value = null;
+    wechatModalOpen.value = true;
     return;
   }
-
-  const shareUrl = platformInfo.getUrl(props.url, props.title, props.excerpt);
-  window.open(shareUrl, '_blank', 'width=600,height=400');
+  window.open(info.getUrl(props.url, props.title, props.excerpt), '_blank', 'noopener,noreferrer,width=640,height=520');
 };
 
 const handleCopyLink = async () => {
   try {
     await navigator.clipboard.writeText(props.url);
   } catch {
-    // 非 https 环境或浏览器拒绝剪贴板权限时退回 execCommand
     const input = document.createElement('input');
     input.value = props.url;
     document.body.appendChild(input);
     input.select();
     document.execCommand('copy');
-    document.body.removeChild(input);
+    input.remove();
   }
   copied.value = true;
-  setTimeout(() => {
-    copied.value = false;
-  }, 2000);
+  clearTimeout(copiedTimer);
+  copiedTimer = setTimeout(() => { copied.value = false; }, 2000);
 };
 
-const sizeClasses = {
-  small: 'w-8 h-8',
-  medium: 'w-10 h-10',
-  large: 'w-12 h-12',
-};
-
-const iconSizes = {
-  small: 'w-4 h-4',
-  medium: 'w-5 h-5',
-  large: 'w-6 h-6',
-};
-
+const sizeClasses = { small: 'w-8 h-8', medium: 'w-10 h-10', large: 'w-12 h-12' };
+const iconSizes = { small: 'w-4 h-4', medium: 'w-4.5 h-4.5', large: 'w-5 h-5' };
 const qrCodeUrl = computed(() =>
-  props.url ? `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(props.url)}` : ''
+  props.url ? `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=12&data=${encodeURIComponent(props.url)}` : ''
 );
 </script>
 
 <template>
-  <div :class="position === 'top' ? 'mb-6' : 'mt-8'">
-    <div class="flex items-center gap-3 flex-wrap">
-      <span v-if="showLabel" class="text-sm text-muted mr-2">分享到：</span>
+  <div :class="position === 'top' ? 'mb-2' : ''">
+    <div class="flex flex-wrap items-center gap-2.5">
+      <span v-if="showLabel" class="mr-1 text-sm text-muted">分享到：</span>
 
-      <div v-for="platform in enabledPlatforms" :key="platform" class="relative">
+      <div
+        v-for="platform in enabledPlatforms"
+        v-show="sharePlatforms[platform]"
+        :key="platform"
+        class="relative"
+      >
         <button
           v-if="sharePlatforms[platform]"
           type="button"
-          class="flex items-center justify-center bg-surface-2 hover:bg-line transition-colors group"
-          :class="[sizeClasses[size], styleName === 'circle' ? 'rounded-full' : 'rounded-lg']"
-          :title="sharePlatforms[platform].name"
+          class="group flex items-center justify-center border border-line bg-surface text-muted transition-all duration-150 hover:-translate-y-0.5 hover:border-accent/40 hover:bg-surface-2 hover:text-fg focus-visible:z-10"
+          :class="[sizeClasses[size], styleName === 'circle' ? 'rounded-full' : 'rounded-xl']"
+          :title="`分享到${sharePlatforms[platform].name}`"
+          :aria-label="`分享到${sharePlatforms[platform].name}`"
           @click="handleShare(platform)"
-          @mouseenter="platform === 'wechat' && (showQR = 'wechat')"
-          @mouseleave="showQR = null"
+          @mouseenter="platform === 'wechat' && (hoverPlatform = 'wechat')"
+          @mouseleave="hoverPlatform = null"
+          @focus="platform === 'wechat' && (hoverPlatform = 'wechat')"
+          @blur="hoverPlatform = null"
         >
           <component
             :is="sharePlatforms[platform].icon"
-            class="text-muted group-hover:text-fg transition-colors"
             :class="iconSizes[size]"
-            :style="showQR === platform ? { color: sharePlatforms[platform].color } : {}"
+            class="transition-colors"
           />
         </button>
 
-        <!-- QR Code Tooltip for WeChat -->
+        <!-- 纯悬停/聚焦预览气泡：不再渲染全屏遮罩 -->
         <div
-          v-if="platform === 'wechat' && showQR === 'wechat'"
-          class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 p-2 bg-surface rounded-lg shadow-lg z-10 border border-line"
+          v-if="platform === 'wechat' && hoverPlatform === 'wechat' && !wechatModalOpen"
+          class="absolute bottom-full left-1/2 z-20 mb-2 -translate-x-1/2 rounded-xl border border-line bg-surface p-2 shadow-lg"
+          aria-hidden="true"
         >
-          <img :src="qrCodeUrl" alt="QR Code" class="w-32 h-32" />
-          <p class="text-xs text-center text-muted mt-1">扫码分享到微信</p>
+          <img :src="qrCodeUrl" alt="" width="128" height="128" class="h-32 w-32 rounded-md" loading="lazy" />
+          <p class="mt-1 whitespace-nowrap text-center text-[11px] text-muted">点击放大，扫码分享</p>
         </div>
       </div>
 
-      <!-- Copy Link Button -->
       <button
         type="button"
-        class="flex items-center justify-center bg-surface-2 hover:bg-line transition-colors group"
-        :class="[sizeClasses[size], styleName === 'circle' ? 'rounded-full' : 'rounded-lg']"
-        title="复制链接"
+        class="group flex items-center justify-center border border-line bg-surface transition-all duration-150 hover:-translate-y-0.5 hover:border-accent/40 hover:bg-surface-2"
+        :class="[sizeClasses[size], styleName === 'circle' ? 'rounded-full' : 'rounded-xl']"
+        :title="copied ? '已复制链接' : '复制链接'"
+        :aria-label="copied ? '链接已复制' : '复制文章链接'"
         @click="handleCopyLink"
       >
         <Check v-if="copied" :class="iconSizes[size]" class="text-success" />
-        <Link2 v-else :class="iconSizes[size]" class="text-muted group-hover:text-fg transition-colors" />
+        <Link2 v-else :class="iconSizes[size]" class="text-muted transition-colors group-hover:text-accent" />
       </button>
+      <span v-if="copied" class="text-xs font-medium text-success" role="status">链接已复制</span>
     </div>
 
-    <!-- QR Code Modal for WeChat -->
-    <div
-      v-if="showQR === 'wechat'"
-      class="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
-      @click="showQR = null"
-    >
-      <div class="bg-surface rounded-xl p-6 max-w-sm w-full mx-4" @click.stop>
-        <h3 class="text-lg font-semibold text-fg mb-4 text-center">微信分享</h3>
-        <div class="flex justify-center mb-4">
-          <img :src="qrCodeUrl" alt="QR Code" class="w-48 h-48" />
+    <Dialog :open="wechatModalOpen" title="微信扫码分享" description="使用微信「扫一扫」读取下方二维码" size="sm" @close="wechatModalOpen = false">
+      <div class="text-center">
+        <div class="mx-auto inline-block rounded-2xl border border-line bg-white p-3 shadow-xs">
+          <img :src="qrCodeUrl" alt="文章分享二维码" width="220" height="220" class="h-52 w-52 rounded-lg" />
         </div>
-        <p class="text-sm text-muted text-center">使用微信扫描二维码分享</p>
-        <button
-          type="button"
-          class="mt-4 w-full px-4 py-2 bg-surface-2 text-fg rounded-lg hover:bg-line transition-colors"
-          @click="showQR = null"
-        >
-          关闭
-        </button>
+        <p class="mt-3 text-xs text-muted">二维码内容：{{ url }}</p>
       </div>
-    </div>
+      <template #footer>
+        <div class="flex justify-end"><Button variant="outline" @click="wechatModalOpen = false">关闭</Button></div>
+      </template>
+    </Dialog>
   </div>
 </template>

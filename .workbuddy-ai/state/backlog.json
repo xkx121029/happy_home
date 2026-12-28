@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "updated": "2026-12-28",
+  "description": "Agent 全流程治理追踪：项目缺口、技术债与治理项。状态由各阶段 Agent 更新。",
+  "items": [
+    {
+      "id": "AG-001",
+      "title": "建立项目级 Agent 协作宪章与角色定义",
+      "status": "done",
+      "owner": "architect",
+      "stage": "方案设计",
+      "evidence": "AGENTS.md + .workbuddy-ai/agents/*.md + workflows/full-lifecycle.md",
+      "acceptance": "唯一真源地图、红线、8 阶段路由齐全"
+    },
+    {
+      "id": "AG-002",
+      "title": "实现全流程 Agent 编排与静态审计 CLI",
+      "status": "done",
+      "owner": "architect",
+      "stage": "编码实现",
+      "evidence": "scripts/agent.mjs（route / audit / gates / report）",
+      "acceptance": "四个子命令可运行，输出结构化结果，体检报告落在 .workbuddy-ai/state/"
+    },
+    {
+      "id": "AG-003",
+      "title": "接入 CI 门禁工作流",
+      "status": "done",
+      "owner": "release",
+      "stage": "发布交付",
+      "evidence": ".github/workflows/agent-gate.yml",
+      "acceptance": "PR 与 push 自动跑 lint / unit / build / cargo check / audit / Rust 契约与回归"
+    },
+    {
+      "id": "AG-004",
+      "title": "README「尚未实现」段落与真实菜单项实现漂移",
+      "status": "done",
+      "owner": "docs",
+      "stage": "文档同步",
+      "evidence": "README.md「明确的功能边界」段：菜单项通过 PUT /menus/:id 的 items 实现；备份恢复已实现；JSON 全量合并导入为有意边界",
+      "acceptance": "README 移除过时声明，准确描述既有实现与功能边界"
+    },
+    {
+      "id": "AG-005",
+      "title": "BUGS.md 顶部增加历史档案说明",
+      "status": "done",
+      "owner": "docs",
+      "stage": "文档同步",
+      "evidence": "BUGS.md 前 5 行标注 React 时期台账，指向 AGENTS.md",
+      "acceptance": "不再把 src/*.jsx 误认为当前代码结构"
+    },
+    {
+      "id": "AG-006",
+      "title": "nuxt.config.ts / check-tokens.mjs 注释仍提遗留 src/ 兼容层",
+      "status": "done",
+      "owner": "docs",
+      "stage": "文档同步",
+      "evidence": "两处注释已更新为 src/ 删除后的当前事实",
+      "acceptance": "审计 docs-freshness 项通过"
+    },
+    {
+      "id": "AG-007",
+      "title": "清理脚本中的硬编码管理员口令",
+      "status": "done",
+      "owner": "reviewer",
+      "stage": "审查",
+      "evidence": "bench.mjs / bench-async.py 已改用参数与环境变量；smoke.mjs 移除 'admin123' 回退，缺失时直接报错",
+      "acceptance": "源码无管理员口令字面量"
+    },
+    {
+      "id": "AG-008",
+      "title": "已知功能边界（非缺陷，需持续显式记录）",
+      "status": "done",
+      "owner": "architect",
+      "stage": "需求与拆解",
+      "evidence": "39 个内置插件不执行第三方代码；备份不提供 JSON 全量合并导入；菜单项通过整体 items 保存",
+      "acceptance": "README 与 Agent 红线均已显式说明，避免后续 Agent 误判为遗漏或私自引入不安全实现"
+    },
+    {
+      "id": "AG-009",
+      "title": "JWT 弱默认密钥兜底（Rust）",
+      "status": "open",
+      "owner": "reviewer",
+      "stage": "审查",
+      "evidence": "backend/rust/src/config.rs 以 DEFAULT_JWT_SECRET 兜底并打印启动告警；生产需显式设置 JWT_SECRET",
+      "acceptance": "后续可评估改为「未配置即拒绝启动」；当前由审计 secret-hygiene 持续告警"
+    },
+    {
+      "id": "AG-010",
+      "title": "契约基线依赖有状态库的 /settings 键集合",
+      "status": "done",
+      "owner": "qa",
+      "stage": "验证",
+      "evidence": "backend/rust/src/db.rs 新库种子补齐 customCSS/customJS/headCode/footerCode/smtpHost/smtpUser/smtpPass/theme 默认键；全新隔离库 132/132 通过且契约 diff 与基线完全一致",
+      "acceptance": "全新库契约 diff 为零，CI 可在干净 DB 上重复验收"
+    },
+    {
+      "id": "AG-011",
+      "title": "smoke 登录提醒断言在同一后端重复运行时失败",
+      "status": "done",
+      "owner": "qa",
+      "stage": "验证",
+      "evidence": "临时诊断日志证实：第二次运行的 run_login_alert 命中 seen_login_ips，is_new=false 导致不写通知。修复：smoke.mjs 登录提醒用例带一次性 RFC 5737 X-Forwarded-For；Rust emit 对齐 client_ip（限流仍用 req.ip）。实测同一后端连续两次 smoke 均 132/132 + 契约零 diff。",
+      "acceptance": "同一后端进程可重复运行 smoke，agent.mjs 已将 smoke 并回 verify / release 门禁"
+    },
+    {
+      "id": "AG-012",
+      "title": "后端收敛为 Rust 单栈，移除 Node 运行时",
+      "status": "done",
+      "owner": "architect",
+      "stage": "方案设计",
+      "evidence": "删除 backend/server.js、db.js、init-db.js、mailer.js、package*.json 与 backend/src/；保留 backend/scripts 契约验收资产；唯一真源切换至 backend/rust/src/data/catalog.json 与 backend/rust/src/common/permissions.rs；AGENTS.md、README、agent.mjs、scripts/ai/* 与角色文档同步更新",
+      "acceptance": "audit 全量通过（无 FAIL），CI 契约门禁保持可用，文档与代码事实一致"
+    }
+  ]
+}

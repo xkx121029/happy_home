@@ -1,32 +1,39 @@
 <script setup>
-/**
- * 文章编辑器（新建 / 编辑）。快照由后端在 PUT 里写（只在正文真的变了时记），
- * 前端不做任何事；回滚打真实端点，后端先留档再覆盖。
- */
-import { ArrowLeft, Save, Eye, Calendar, Tag, Clock, History, RotateCcw, X } from 'lucide-vue-next';
-import RichTextEditor from '~/components/RichTextEditor.vue';
+import { ArrowLeft, Save, Eye, Clock, History, RotateCcw, X, Plus } from 'lucide-vue-next';
+import MarkdownEditor from '~/components/MarkdownEditor.vue';
 import ContentPreview from '~/components/ContentPreview.vue';
-import Modal from '~/components/Modal.vue';
-import Toast from '~/components/Toast.vue';
+import Drawer from '~/components/Drawer.vue';
 import PluginSlot from '~/components/PluginSlot.vue';
+import Button from '~/components/ui/Button.vue';
+import Input from '~/components/ui/Input.vue';
+import Select from '~/components/ui/Select.vue';
+import Textarea from '~/components/ui/Textarea.vue';
+import Switch from '~/components/ui/Switch.vue';
+import StatusBadge from '~/components/ui/StatusBadge.vue';
 import { SLOTS } from '~/plugin-system/slots';
-import { useModal, useToast } from '~/composables/useModal';
-import { useAdminData } from '~/composables/useAdminData';
+import { usePostsStore } from '~/stores/posts';
+import { useTaxonomyStore } from '~/stores/taxonomy';
+import { useAuthStore } from '~/stores/auth';
 import { useSiteSettings } from '~/composables/useSiteSettings';
+import { useModal, useToast } from '~/composables/useModal';
+import { useUnsavedChanges } from '~/composables/useUnsavedChanges';
 import { useSanitize } from '~/composables/useSanitize';
 import { toDateTimeInputValue, formatDateTime } from '~/lib/format';
+import { normalizeTagNames } from '~/lib/navigation';
+import { contentToPlainText, markdownStats } from '~/lib/markdown';
 import { revisionsAPI } from '~/services/api';
 
 const route = useRoute();
 const router = useRouter();
-
-const { confirm, alert, isOpen: isModalOpen, modalConfig, closeModal } = useModal();
-const { showToast, isOpen: isToastOpen, toastConfig, closeToast } = useToast();
+const postsStore = usePostsStore();
+const taxonomyStore = useTaxonomyStore();
+const authStore = useAuthStore();
 const { settings } = useSiteSettings();
-const timeZone = computed(() => settings.value?.timezone);
-const { posts, categories, postsCrud, ensureLoaded } = useAdminData();
+const { confirm, alert } = useModal();
+const { showToast } = useToast();
 const { html: sanitizeHtml } = useSanitize();
 
+const timeZone = computed(() => settings.value?.timezone);
 const id = computed(() => (route.params.id ? String(route.params.id) : null));
 
 const title = ref('');
@@ -41,425 +48,376 @@ const postId = ref(null);
 const isSticky = ref(false);
 const publishType = ref('now');
 const publishDate = ref('');
+const createdAtLabel = ref('');
+const updatedAtLabel = ref('');
+
 const showRevisions = ref(false);
 const selectedRevision = ref(null);
 const revisions = ref([]);
+const revisionsLoading = ref(false);
+const restoringRevision = ref(false);
 
-onMounted(() => ensureLoaded());
+const initialLoading = ref(Boolean(id.value));
+const savingDraft = ref(false);
+const savingPublish = ref(false);
+let loadSeq = 0;
+const initialSnapshot = ref('');
 
-// 本地列表里有这篇文章就填表（posts 加载完成后 watch 会重试）
-watch(
-  [id, posts, categories, timeZone],
-  () => {
-    if (!id.value) return;
-    const fetchedPost = posts.value.find((p) => p.id === id.value);
-    if (!fetchedPost) return;
+function snapshot() {
+  return JSON.stringify({
+    title: title.value, content: content.value, excerpt: excerpt.value,
+    category: category.value, tags: tags.value, isSticky: isSticky.value,
+    publishType: publishType.value, publishDate: publishDate.value,
+  });
+}
 
-    postId.value = fetchedPost.id;
-    title.value = fetchedPost.title || '';
-    content.value = fetchedPost.content || '';
-    excerpt.value = fetchedPost.excerpt || '';
-    category.value = fetchedPost.category || categories.value[0] || '';
-    tags.value = fetchedPost.tags || [];
-    isPublished.value = fetchedPost.status === 'published';
-    isSticky.value = fetchedPost.sticky || false;
-    if (fetchedPost.status === 'future') {
-      publishType.value = 'scheduled';
-      // 库里存的是 UTC，输入框要的是站点时区的墙上时间
-      publishDate.value = toDateTimeInputValue(fetchedPost.publishDate, timeZone.value);
-    }
-  },
-  { immediate: true }
+const isDirty = computed(() => initialSnapshot.value !== snapshot());
+const { allowLeave } = useUnsavedChanges(isDirty);
+
+const statusLabel = computed(() =>
+  publishType.value === 'scheduled' ? '定时发布' : isPublished.value ? '已发布' : '草稿'
+);
+const statusTone = computed(() =>
+  publishType.value === 'scheduled' ? 'info' : isPublished.value ? 'success' : 'neutral'
 );
 
-const handleAddTag = (e) => {
-  if (e.key === 'Enter' && newTag.value.trim()) {
-    e.preventDefault();
-    if (!tags.value.includes(newTag.value.trim())) {
-      tags.value = [...tags.value, newTag.value.trim()];
-    }
-    newTag.value = '';
+function fillForm(p) {
+  postId.value = p?.id || null;
+  title.value = p?.title || '';
+  content.value = p?.content || '';
+  excerpt.value = p?.excerpt || '';
+  category.value = p?.category || '';
+  tags.value = Array.isArray(p?.tags) ? [...p.tags] : normalizeTagNames(p?.tags);
+  isPublished.value = p?.status === 'published';
+  isSticky.value = Boolean(p?.sticky);
+  publishType.value = p?.status === 'future' ? 'scheduled' : 'now';
+  publishDate.value = p?.publishDate ? toDateTimeInputValue(p.publishDate, timeZone.value) : '';
+  createdAtLabel.value = formatDateTime(p?.createdAt, timeZone.value);
+  updatedAtLabel.value = formatDateTime(p?.updatedAt, timeZone.value);
+  initialSnapshot.value = snapshot();
+}
+
+async function loadForRoute(targetId) {
+  const seq = ++loadSeq;
+  if (!targetId) {
+    fillForm(null);
+    initialLoading.value = false;
+    return;
   }
-};
-
-const handleRemoveTag = (tagToRemove) => {
-  tags.value = tags.value.filter((tag) => tag !== tagToRemove);
-};
-
-const handleSave = async (data) => {
+  initialLoading.value = true;
   try {
-    if (data.id) {
-      await postsCrud.update(data.id, data);
-    } else {
-      await postsCrud.create(data);
+    const fetched = await postsStore.fetchEntity(targetId, { force: true });
+    if (seq !== loadSeq) return;
+    if (!fetched) {
+      showToast('文章不存在或已被删除', 'error');
+      allowLeave();
+      router.replace('/admin/posts');
+      return;
     }
-    showToast('文章已保存', 'success');
-    router.push('/admin/posts');
+    fillForm(fetched);
   } catch (err) {
-    showToast(err.message || '保存失败', 'error');
+    if (seq === loadSeq) showToast(err.message || '文章加载失败', 'error');
+  } finally {
+    if (seq === loadSeq) initialLoading.value = false;
+  }
+}
+
+watch(id, (next, prev) => { if (next !== prev) loadForRoute(next); });
+loadForRoute(id.value);
+onMounted(() => {
+  taxonomyStore.ensureCategories();
+  taxonomyStore.ensureTags();
+});
+
+const addTagValue = (raw) => {
+  const value = String(raw || '').trim().slice(0, 40);
+  if (value && !tags.value.includes(value) && tags.value.length < 30) tags.value = [...tags.value, value];
+  newTag.value = '';
+};
+
+const handleTagKeydown = (e) => {
+  if (e.key === 'Enter' || e.key === ',') {
+    e.preventDefault();
+    addTagValue(newTag.value);
+  } else if (e.key === 'Backspace' && !newTag.value && tags.value.length) {
+    tags.value = tags.value.slice(0, -1);
   }
 };
 
-const handleSaveDraft = async () => {
-  const postData = {
-    title: title.value || '无标题',
-    content: content.value,
-    excerpt: excerpt.value || content.value.replace(/<[^>]*>/g, '').slice(0, 100) + '...',
-    status: 'draft',
-    publishDate: null,
-    category: category.value,
-    tags: tags.value,
+const tagSuggestions = computed(() =>
+  (taxonomyStore.tags || []).map((tag) => tag.name).filter((name) => name && !tags.value.includes(name)).slice(0, 8)
+);
+
+// 正文字数（按中文字符 + 英文单词折算），兼容 Markdown 原文与旧 HTML
+const wordCount = computed(() => markdownStats(content.value).words);
+
+function handleEditorKeydown(event) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+    event.preventDefault();
+    if (!savingDraft.value && !savingPublish.value) persist('draft');
+  }
+}
+
+onMounted(() => document.addEventListener('keydown', handleEditorKeydown));
+onBeforeUnmount(() => document.removeEventListener('keydown', handleEditorKeydown));
+
+async function persist(mode) {
+  const plainText = contentToPlainText(content.value);
+  if (mode === 'publish') {
+    if (!title.value.trim()) { await alert('请输入文章标题', 'warning'); return; }
+    if (!plainText) { await alert('请输入文章内容后再发布', 'warning'); return; }
+    if (publishType.value === 'scheduled' && !publishDate.value) { await alert('请选择定时发布时间', 'warning'); return; }
+  }
+
+  const busyFlag = mode === 'draft' ? savingDraft : savingPublish;
+  busyFlag.value = true;
+  const status = mode === 'draft'
+    ? 'draft'
+    : publishType.value === 'scheduled'
+      ? 'future'
+      : 'published';
+
+  const payload = {
+    title: title.value.trim() || '未命名草稿',
+    content: content.value || '',
+    excerpt: excerpt.value.trim() || (plainText ? `${plainText.slice(0, 100)}${plainText.length > 100 ? '…' : ''}` : ''),
+    status,
+    publishDate: status === 'future' ? publishDate.value : null,
+    category: category.value || '未分类',
+    tags: [...tags.value],
     sticky: isSticky.value,
-    author: 'admin',
-  };
-  await handleSave({ ...postData, id: postId.value });
-};
-
-const handlePublish = async () => {
-  if (!title.value.trim()) {
-    await alert('请输入文章标题', 'warning');
-    return;
-  }
-  if (!content.value.trim()) {
-    await alert('请输入文章内容', 'warning');
-    return;
-  }
-  if (publishType.value === 'scheduled' && !publishDate.value) {
-    await alert('请选择定时发布时间', 'warning');
-    return;
-  }
-
-  const postData = {
-    title: title.value,
-    content: content.value,
-    excerpt: excerpt.value || content.value.replace(/<[^>]*>/g, '').slice(0, 100) + '...',
-    status: publishType.value === 'scheduled' ? 'future' : 'published',
-    publishDate: publishType.value === 'scheduled' ? publishDate.value : null,
-    category: category.value,
-    tags: tags.value,
-    sticky: isSticky.value,
-    author: 'admin',
   };
 
-  await handleSave({ ...postData, id: postId.value });
-};
-
-const loadRevisions = async (targetPostId) => {
   try {
-    const response = await revisionsAPI.listForPost(targetPostId);
+    const saved = postId.value
+      ? await postsStore.updatePost(postId.value, payload)
+      : await postsStore.createPost(payload);
+    const nextId = saved?.id || postId.value;
+    postId.value = nextId;
+    isPublished.value = status === 'published';
+    fillForm({ ...payload, ...saved, id: nextId, status, publishDate: saved?.publish_date || saved?.publishDate });
+    allowLeave();
+    showToast(status === 'draft' ? '草稿已保存' : status === 'future' ? '已设置定时发布' : '文章已发布', 'success');
+    if (String(route.params.id || '') !== String(nextId)) {
+      router.replace(`/admin/posts/${nextId}/edit`);
+    } else {
+      router.push('/admin/posts');
+    }
+  } catch (err) {
+    showToast(err.message || '保存失败，请稍后重试', 'error');
+  } finally {
+    busyFlag.value = false;
+  }
+}
+
+const loadRevisions = async () => {
+  if (!postId.value) return;
+  revisionsLoading.value = true;
+  try {
+    const response = await revisionsAPI.listForPost(postId.value);
     revisions.value = response.data || [];
+    if (!selectedRevision.value && revisions.value.length) selectedRevision.value = revisions.value[0];
   } catch (err) {
     revisions.value = [];
     showToast(err.message || '加载修订记录失败', 'error');
-  }
-};
-
-// 后端会先把当前版本留档再覆盖，所以「点错了」也能再滚回来
-const handleRestoreRevision = async (revision) => {
-  const confirmed = await confirm({
-    title: '确认恢复',
-    message: `将把标题与正文回滚到 ${formatDateTime(revision.createdAt, timeZone.value)} 的版本。当前内容会先自动留一份快照，可以再回滚回来。`,
-    confirmText: '恢复',
-  });
-  if (!confirmed) return;
-
-  try {
-    const response = await revisionsAPI.restore(revision.id);
-    const restored = response.data;
-    if (restored) {
-      title.value = restored.title || '';
-      content.value = restored.content || '';
-      excerpt.value = restored.excerpt || '';
-    }
-    selectedRevision.value = null;
-    showRevisions.value = false;
-    if (postId.value) await loadRevisions(postId.value);
-    showToast('已恢复到该版本', 'success');
-  } catch (err) {
-    showToast(err.message || '恢复失败', 'error');
+  } finally {
+    revisionsLoading.value = false;
   }
 };
 
 const openRevisions = () => {
+  selectedRevision.value = null;
   showRevisions.value = true;
-  if (postId.value) loadRevisions(postId.value);
+  loadRevisions();
+};
+
+const handleRestoreRevision = async (revision) => {
+  const confirmed = await confirm({
+    title: '恢复到此版本',
+    message: `将把标题与正文回滚到 ${formatDateTime(revision.createdAt, timeZone.value)} 的版本。当前内容会先自动留档，可再次回滚。`,
+    confirmText: '恢复此版本',
+  });
+  if (!confirmed) return;
+
+  restoringRevision.value = true;
+  try {
+    const response = await revisionsAPI.restore(revision.id);
+    const restored = response.data;
+    if (restored) {
+      fillForm(restored);
+      postsStore.patchLocal(restored.id, restored);
+    }
+    showRevisions.value = false;
+    selectedRevision.value = null;
+    showToast('已恢复到所选版本', 'success');
+  } catch (err) {
+    showToast(err.message || '恢复失败', 'error');
+  } finally {
+    restoringRevision.value = false;
+  }
 };
 
 const sanitizedRevisionContent = computed(() => sanitizeHtml(selectedRevision.value?.content));
 </script>
 
 <template>
-  <div class="p-6">
-    <div class="flex items-center justify-between mb-6">
-      <div class="flex items-center gap-4">
-        <button
-          type="button"
-          class="p-2 text-muted hover:text-fg hover:bg-surface-2 rounded-lg transition-colors"
-          @click="router.push('/admin/posts')"
-        >
-          <ArrowLeft class="w-5 h-5" />
-        </button>
-        <div>
-          <h1 class="text-2xl font-bold text-fg">{{ postId ? '编辑文章' : '新建文章' }}</h1>
-          <p class="text-muted mt-1">创建精彩内容，分享您的故事</p>
+  <div class="admin-container">
+    <div class="mb-6 flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
+      <div class="flex min-w-0 items-center gap-3">
+        <Button variant="ghost" size="icon" aria-label="返回文章列表" :icon-left="ArrowLeft" @click="router.push('/admin/posts')" />
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h1 class="text-xl font-semibold tracking-tight text-fg sm:text-2xl">{{ postId ? '编辑文章' : '新建文章' }}</h1>
+            <StatusBadge :tone="statusTone" dot>{{ statusLabel }}</StatusBadge>
+            <span v-if="isDirty && !initialLoading" class="text-xs text-warning">有未保存更改</span>
+          </div>
+          <p class="mt-1 text-xs text-muted">
+            Markdown 格式 · 保存自动生成修订快照 · 约 {{ wordCount }} 字 · Ctrl/⌘ + S 保存草稿
+          </p>
         </div>
       </div>
-      <div class="flex items-center gap-3">
-        <button
-          v-if="postId"
-          type="button"
-          class="px-4 py-2 border border-line text-fg rounded-lg font-medium hover:bg-surface-2 transition-colors flex items-center gap-2"
-          @click="openRevisions"
-        >
-          <History class="w-4 h-4" />
-          修订
-        </button>
-        <button
-          type="button"
-          class="px-4 py-2 border border-line text-fg rounded-lg font-medium hover:bg-surface-2 transition-colors flex items-center gap-2"
-          @click="showPreview = true"
-        >
-          <Eye class="w-4 h-4" />
-          预览
-        </button>
-        <button
-          type="button"
-          class="px-4 py-2 border border-line text-fg rounded-lg font-medium hover:bg-surface-2 transition-colors flex items-center gap-2"
-          @click="handleSaveDraft"
-        >
-          <Save class="w-4 h-4" />
-          保存草稿
-        </button>
-        <button
-          type="button"
-          class="px-4 py-2 bg-accent text-accent-fg rounded-lg font-medium hover:bg-accent-700 transition-colors flex items-center gap-2"
-          @click="handlePublish"
-        >
-          <Save class="w-4 h-4" />
-          {{ isPublished ? '更新发布' : '发布' }}
-        </button>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <Button v-if="postId" variant="outline" size="sm" :icon-left="History" @click="openRevisions">修订记录</Button>
+        <Button variant="outline" size="sm" :icon-left="Eye" @click="showPreview = true">预览</Button>
+        <Button variant="secondary" size="sm" :icon-left="Save" :loading="savingDraft" :disabled="savingPublish" @click="persist('draft')">保存草稿</Button>
+        <Button size="sm" :icon-left="Save" :loading="savingPublish" :disabled="savingDraft" @click="persist('publish')">
+          {{ publishType === 'scheduled' ? '设定时发布' : isPublished ? '更新发布' : '发布文章' }}
+        </Button>
       </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <div class="lg:col-span-2">
-        <div class="bg-surface rounded-xl shadow-sm border border-line p-6">
+    <LoadingState v-if="initialLoading" type="skeleton" :skeleton-rows="4" />
+
+    <div v-else class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div class="min-w-0 space-y-5">
+        <div class="surface-card p-4 sm:p-6">
+          <label for="post-title-input" class="sr-only">文章标题</label>
           <input
+            id="post-title-input"
             v-model="title"
             type="text"
-            placeholder="输入文章标题..."
-            class="w-full text-2xl font-bold text-fg border-none focus:outline-none focus:ring-0 mb-6 bg-transparent"
+            placeholder="输入文章标题…"
+            class="mb-5 w-full rounded-lg border-0 bg-transparent px-0 py-1 text-2xl font-semibold tracking-tight text-fg placeholder:text-muted/45 focus:outline-none focus:ring-0 focus-visible:outline-none sm:text-[32px]"
           />
-
-          <RichTextEditor v-model:value="content" />
+          <MarkdownEditor v-model:value="content" />
         </div>
       </div>
 
-      <div class="space-y-6">
-        <div class="bg-surface rounded-xl shadow-sm border border-line p-6">
-          <h3 class="font-semibold text-fg mb-4">文章设置</h3>
+      <aside class="space-y-5 xl:sticky xl:top-20" aria-label="文章发布设置">
+        <section class="surface-card p-5">
+          <h2 class="text-sm font-semibold text-fg">发布设置</h2>
+          <div class="mt-4 space-y-4">
+            <fieldset>
+              <legend class="mb-2 text-xs font-medium text-muted">发布方式</legend>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors" :class="publishType === 'now' ? 'border-accent/50 bg-accent/8 text-accent' : 'border-line text-fg hover:bg-surface-2'">
+                  <input v-model="publishType" type="radio" value="now" class="accent-accent" />立即发布
+                </label>
+                <label class="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors" :class="publishType === 'scheduled' ? 'border-accent/50 bg-accent/8 text-accent' : 'border-line text-fg hover:bg-surface-2'">
+                  <input v-model="publishType" type="radio" value="scheduled" class="accent-accent" />定时发布
+                </label>
+              </div>
+            </fieldset>
 
-          <div class="space-y-4">
+            <div v-if="publishType === 'scheduled'">
+              <label for="publish-date-input" class="mb-1.5 block text-xs font-medium text-fg">发布时间（站点时区）</label>
+              <Input id="publish-date-input" v-model="publishDate" type="datetime-local" required />
+            </div>
+
+            <Switch v-model="isSticky" label="置顶文章" description="在文章列表与首页优先展示" />
+
+            <dl class="space-y-2 border-t border-line pt-3 text-xs text-muted">
+              <div class="flex justify-between gap-3"><dt>作者</dt><dd class="font-medium text-fg">{{ authStore.user?.username || '—' }}</dd></div>
+              <div v-if="createdAtLabel" class="flex justify-between gap-3"><dt>创建于</dt><dd class="tabular-nums">{{ createdAtLabel }}</dd></div>
+              <div v-if="updatedAtLabel" class="flex justify-between gap-3"><dt>更新于</dt><dd class="tabular-nums">{{ updatedAtLabel }}</dd></div>
+            </dl>
+          </div>
+        </section>
+
+        <section class="surface-card p-5">
+          <h2 class="text-sm font-semibold text-fg">分类与标签</h2>
+          <div class="mt-4 space-y-4">
             <div>
-              <label class="block text-sm font-medium text-fg mb-2">分类</label>
-              <select
-                v-model="category"
-                class="w-full px-4 py-2 border border-line rounded-lg bg-surface text-fg focus:outline-none focus:ring-2 focus:ring-accent"
-              >
-                <option value="">选择分类</option>
-                <option v-for="cat in categories || []" :key="cat.id || cat.name" :value="cat.name || cat">
-                  {{ cat.name || cat }}
-                </option>
-              </select>
+              <label for="post-category-select" class="mb-1.5 block text-xs font-medium text-muted">分类</label>
+              <Select id="post-category-select" v-model="category">
+                <option value="">默认（未分类）</option>
+                <option v-for="cat in taxonomyStore.categories || []" :key="cat.id || cat.name" :value="cat.name || cat">{{ cat.name || cat }}</option>
+              </Select>
             </div>
 
             <div>
-              <label class="block text-sm font-medium text-fg mb-2">标签</label>
-              <div class="flex gap-2 flex-wrap mb-2">
-                <span
-                  v-for="tag in tags"
-                  :key="tag"
-                  class="inline-flex items-center gap-1 px-2 py-1 bg-accent/12 text-accent rounded-full text-sm"
-                >
+              <label for="tag-input" class="mb-1.5 block text-xs font-medium text-muted">标签（回车添加）</label>
+              <div v-if="tags.length" class="mb-2.5 flex flex-wrap gap-1.5">
+                <span v-for="tag in tags" :key="tag" class="inline-flex items-center gap-1 rounded-full bg-accent/10 py-0.5 pl-2.5 pr-1 text-xs font-medium text-accent">
                   {{ tag }}
-                  <button type="button" class="hover:text-accent" @click="handleRemoveTag(tag)">x</button>
+                  <button type="button" class="grid h-5 w-5 place-items-center rounded-full hover:bg-accent/15" :aria-label="`移除标签 ${tag}`" @click="tags = tags.filter((t) => t !== tag)">
+                    <X class="h-3 w-3" />
+                  </button>
                 </span>
               </div>
-              <div class="relative">
-                <Tag class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
-                <input
-                  v-model="newTag"
-                  type="text"
-                  placeholder="输入标签后按回车添加"
-                  class="w-full pl-10 pr-4 py-2 border border-line rounded-lg text-sm bg-surface text-fg"
-                  @keydown="handleAddTag"
-                />
+              <Input id="tag-input" v-model="newTag" placeholder="输入标签名后按回车" @keydown="handleTagKeydown" @blur="newTag.trim() && addTagValue(newTag)" />
+              <div v-if="tagSuggestions.length" class="mt-2.5 flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] text-muted">常用：</span>
+                <button
+                  v-for="name in tagSuggestions"
+                  :key="name"
+                  type="button"
+                  class="inline-flex items-center gap-0.5 rounded-md bg-surface-2 px-1.5 py-0.5 text-[11px] text-muted hover:bg-accent/10 hover:text-accent"
+                  @click="addTagValue(name)"
+                >
+                  <Plus class="h-2.5 w-2.5" />{{ name }}
+                </button>
               </div>
             </div>
           </div>
-        </div>
+        </section>
 
-        <div class="bg-surface rounded-xl shadow-sm border border-line p-6">
-          <h3 class="font-semibold text-fg mb-4">摘要</h3>
-          <textarea
-            v-model="excerpt"
-            placeholder="文章摘要，将显示在文章列表中..."
-            rows="4"
-            class="w-full px-4 py-2 border border-line rounded-lg bg-surface text-fg resize-none focus:outline-none focus:ring-2 focus:ring-accent"
-          />
-        </div>
+        <section class="surface-card p-5">
+          <label for="post-excerpt-input" class="block text-sm font-semibold text-fg">文章摘要</label>
+          <p class="mt-1 text-xs text-muted">留空时自动根据正文生成</p>
+          <Textarea id="post-excerpt-input" v-model="excerpt" class="mt-3" rows="4" placeholder="用一两句话概括这篇文章…" />
+          <p class="mt-1.5 text-right text-[11px] text-muted tabular-nums">{{ excerpt.length }} 字</p>
+        </section>
 
-        <!-- 插件插槽：编辑器侧栏。内容检查插件在这里实时读标题/正文/摘要/标签。 -->
         <PluginSlot name="postEditorSidebar" :title="title" :content="content" :excerpt="excerpt" :tags="tags" />
-
-        <div class="bg-surface rounded-xl shadow-sm border border-line p-6">
-          <h3 class="font-semibold text-fg mb-4">发布信息</h3>
-          <div class="space-y-3 text-sm text-muted">
-            <div class="flex items-center gap-2">
-              <Calendar class="w-4 h-4 text-muted" />
-              <span>创建日期: {{ new Date().toISOString().split('T')[0] }}</span>
-            </div>
-            <div class="flex items-center gap-2">
-              <Calendar class="w-4 h-4 text-muted" />
-              <span>更新日期: {{ new Date().toISOString().split('T')[0] }}</span>
-            </div>
-            <div><span>作者: admin</span></div>
-            <div class="flex items-center justify-between pt-2 border-t border-line">
-              <span>置顶文章</span>
-              <button
-                type="button"
-                class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors"
-                :class="isSticky ? 'bg-accent' : 'bg-surface-2'"
-                @click="isSticky = !isSticky"
-              >
-                <span
-                  class="inline-block h-4 w-4 transform rounded-full bg-surface transition-transform"
-                  :class="isSticky ? 'translate-x-6' : 'translate-x-1'"
-                />
-              </button>
-            </div>
-            <div class="pt-2 border-t border-line">
-              <span
-                class="inline-block px-2 py-1 rounded-full text-xs font-medium"
-                :class="publishType === 'scheduled'
-                  ? 'bg-info/12 text-info'
-                  : isPublished
-                    ? 'bg-success/12 text-success'
-                    : 'bg-warning/14 text-warning'"
-              >
-                {{ publishType === 'scheduled' ? '定时发布' : isPublished ? '已发布' : '草稿' }}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div class="bg-surface rounded-xl shadow-sm border border-line p-6">
-          <h3 class="font-semibold text-fg mb-4">发布选项</h3>
-          <div class="space-y-4">
-            <div class="flex items-center gap-3">
-              <input id="publishNow" v-model="publishType" type="radio" value="now" class="w-4 h-4 text-accent" />
-              <label for="publishNow" class="text-sm text-fg">立即发布</label>
-            </div>
-            <div class="flex items-center gap-3">
-              <input id="publishScheduled" v-model="publishType" type="radio" value="scheduled" class="w-4 h-4 text-accent" />
-              <label for="publishScheduled" class="text-sm text-fg">定时发布</label>
-            </div>
-            <div v-if="publishType === 'scheduled'" class="pl-7">
-              <input
-                v-model="publishDate"
-                type="datetime-local"
-                class="w-full px-4 py-2 border border-line rounded-lg bg-surface text-fg text-sm focus:outline-none focus:ring-2 focus:ring-accent"
-              />
-            </div>
-          </div>
-        </div>
-      </div>
+      </aside>
     </div>
 
     <ContentPreview v-if="showPreview" :content="content" :title="title" type="article" @close="showPreview = false" />
 
-    <div v-if="showRevisions" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div class="bg-surface rounded-xl shadow-xl max-w-4xl w-full max-h-[80vh] overflow-hidden">
-        <div class="flex items-center justify-between p-6 border-b border-line">
-          <h2 class="text-xl font-bold text-fg">修订历史</h2>
+    <Drawer :open="showRevisions" title="修订历史" size="lg" @close="showRevisions = false; selectedRevision = null">
+      <div v-if="revisionsLoading" class="py-12 text-center text-sm text-muted">正在加载修订…</div>
+      <div v-else-if="!revisions.length" class="py-12 text-center text-sm text-muted">暂无修订记录。修改正文并保存后会自动生成快照。</div>
+      <div v-else class="grid gap-5 sm:grid-cols-[15rem_minmax(0,1fr)]">
+        <div class="space-y-1.5 sm:border-r sm:border-line sm:pr-4">
           <button
+            v-for="revision in revisions"
+            :key="revision.id"
             type="button"
-            class="p-2 text-muted hover:text-fg hover:bg-surface-2 rounded-lg"
-            @click="showRevisions = false; selectedRevision = null"
+            class="w-full rounded-xl px-3 py-2.5 text-left transition-colors"
+            :class="selectedRevision?.id === revision.id ? 'bg-accent/10 text-accent' : 'text-fg hover:bg-surface-2'"
+            @click="selectedRevision = revision"
           >
-            <X class="w-5 h-5" />
+            <span class="block truncate text-xs font-medium">{{ revision.title || '无标题' }}</span>
+            <span class="mt-1 flex items-center gap-1 text-[11px] text-muted">
+              <Clock class="h-3 w-3" />{{ formatDateTime(revision.createdAt, timeZone) }}
+            </span>
           </button>
         </div>
-        <div class="flex h-[calc(80vh-140px)]">
-          <div class="w-1/3 border-r border-line overflow-y-auto">
-            <div v-if="revisions.length > 0" class="divide-y divide-line">
-              <button
-                v-for="revision in revisions"
-                :key="revision.id"
-                type="button"
-                class="w-full p-4 text-left hover:bg-surface-2 transition-colors"
-                :class="selectedRevision?.id === revision.id && 'bg-accent/12'"
-                @click="selectedRevision = revision"
-              >
-                <div class="text-sm font-medium text-fg truncate">
-                  {{ revision.title.substring(0, 30) }}{{ revision.title.length > 30 ? '...' : '' }}
-                </div>
-                <div class="text-xs text-muted mt-1 flex items-center gap-1">
-                  <Clock class="w-3 h-3" />
-                  {{ new Date(revision.createdAt).toLocaleString() }}
-                </div>
-              </button>
+
+        <div v-if="selectedRevision" class="min-w-0">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+            <div class="min-w-0">
+              <h3 class="truncate text-base font-semibold text-fg">{{ selectedRevision.title }}</h3>
+              <p class="mt-1 text-xs text-muted">{{ selectedRevision.author || '—' }} · {{ formatDateTime(selectedRevision.createdAt, timeZone) }}</p>
             </div>
-            <div v-else class="p-6 text-center text-muted">暂无修订记录</div>
+            <Button size="sm" :loading="restoringRevision" :icon-left="RotateCcw" @click="handleRestoreRevision(selectedRevision)">恢复此版本</Button>
           </div>
-          <div class="w-2/3 p-6 overflow-y-auto">
-            <div v-if="selectedRevision">
-              <h3 class="text-lg font-bold text-fg mb-4">{{ selectedRevision.title }}</h3>
-              <div class="text-sm text-muted mb-4 flex items-center gap-2">
-                <span>修订时间: {{ new Date(selectedRevision.createdAt).toLocaleString() }}</span>
-                <span>|</span>
-                <span>作者: {{ selectedRevision.author }}</span>
-              </div>
-              <div class="rich-text max-w-none">
-                <!-- eslint-disable-next-line vue/no-v-html —— sanitizedRevisionContent 已过白名单净化 -->
-                <div v-html="sanitizedRevisionContent" />
-              </div>
-              <div class="mt-6 pt-4 border-t border-line">
-                <button
-                  type="button"
-                  class="px-4 py-2 bg-accent text-accent-fg rounded-lg font-medium hover:bg-accent-700 transition-colors flex items-center gap-2"
-                  @click="handleRestoreRevision(selectedRevision)"
-                >
-                  <RotateCcw class="w-4 h-4" />
-                  恢复到该版本
-                </button>
-              </div>
-            </div>
-            <div v-else class="h-full flex items-center justify-center text-muted">
-              选择一个修订版本查看详情
-            </div>
-          </div>
+          <!-- eslint-disable-next-line vue/no-v-html —— sanitizedRevisionContent 已过白名单净化 -->
+          <div class="rich-text mt-4 text-sm" v-html="sanitizedRevisionContent" />
         </div>
       </div>
-    </div>
-
-    <Modal
-      :is-open="isModalOpen"
-      :title="modalConfig.title"
-      :message="modalConfig.message"
-      :type="modalConfig.type"
-      :confirm-text="modalConfig.confirmText"
-      :cancel-text="modalConfig.cancelText"
-      :show-cancel="modalConfig.showCancel"
-      :on-confirm="modalConfig.onConfirm"
-      @close="closeModal"
-    />
-    <Toast
-      :is-open="isToastOpen"
-      :message="toastConfig.message"
-      :type="toastConfig.type"
-      :duration="toastConfig.duration"
-      @close="closeToast"
-    />
+    </Drawer>
   </div>
 </template>

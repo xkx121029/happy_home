@@ -46,6 +46,8 @@ const sizeOptions = [
 ];
 
 const { settings: siteSettings, updateSettings } = useSiteSettings();
+const { showToast } = useToast();
+const { confirm } = useModal();
 
 const settings = ref({ ...DEFAULT_SOCIAL_SHARE });
 const saving = ref(false);
@@ -87,21 +89,23 @@ const handleSave = async () => {
     setTimeout(() => {
       saved.value = false;
     }, 2000);
+    showToast('社交分享设置已保存', 'success');
   } catch (err) {
-    console.error('保存分享设置失败:', err);
+    showToast(err.message || '保存分享设置失败', 'error');
   } finally {
     saving.value = false;
   }
 };
 
 const handleReset = async () => {
-  if (!window.confirm('确定要重置所有分享设置为默认值吗？')) return;
+  if (!(await confirm({ title: '重置社交分享', message: '确定将分享设置恢复为默认值并立即保存吗？' }))) return;
   settings.value = { ...DEFAULT_SOCIAL_SHARE };
   try {
     await updateSettings({ socialShare: { ...DEFAULT_SOCIAL_SHARE } });
     hasChanges.value = false;
+    showToast('已恢复默认分享设置', 'success');
   } catch (err) {
-    console.error('重置分享设置失败:', err);
+    showToast(err.message || '重置分享设置失败', 'error');
   }
 };
 
@@ -113,10 +117,10 @@ const iconClass = (size) => (size === 'small' ? 'w-4 h-4' : size === 'large' ? '
 </script>
 
 <template>
-  <div class="p-6">
+  <div class="admin-container">
     <div class="mb-6 flex items-center justify-between flex-wrap gap-4">
       <div>
-        <h1 class="text-2xl font-bold text-fg">社交分享</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-fg">社交分享</h1>
         <p class="text-muted mt-1">配置文章分享按钮的平台、样式与文案</p>
       </div>
       <div class="flex gap-3">

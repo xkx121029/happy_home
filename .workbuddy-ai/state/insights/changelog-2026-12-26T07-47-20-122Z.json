@@ -1,0 +1,24 @@
+{
+  "date": "2026-12-26",
+  "markdown": "### 2026-12-26（智能归纳草稿）\n\n- **前端**：97 个文件（app/app.vue、app/assets/css/base.css、app/assets/css/main.css、app/assets/css/tokens.css 等）\n- **Node 后端**：7 个文件（backend/db.js、backend/package.json、backend/scripts/smoke.mjs、backend/src/modules/categories/routes.js 等）\n- **工程与门禁**：1 个文件（scripts/check-tokens.mjs）\n- **文档**：2 个文件（BUGS.md、README.md）\n- **其他**：6 个文件（.gitignore、eslint.config.js、nuxt.config.ts、package-lock.json 等）\n\n> 变更统计：113 个文件，+6298 / -7323 行；请补充用户可见效果与量化验证结果后再合入 README。",
+  "stats": {
+    "files": 113,
+    "added": 6298,
+    "removed": 7323,
+    "groups": {
+      "frontend": 97,
+      "backendRust": 0,
+      "backendNode": 7,
+      "tooling": 1,
+      "docs": 2,
+      "other": 6
+    }
+  },
+  "reasoning": "按目录归属与 diff 行数归纳，生成遵循 README 更新日志格式的草稿",
+  "meta": {
+    "capability": "changelog",
+    "mode": "local-heuristic",
+    "model": null,
+    "generatedAt": "2026-12-26T07:47:20.109Z"
+  }
+}

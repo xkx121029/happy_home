@@ -1,13 +1,10 @@
 <script setup>
-/**
- * 统计数字块。刻意不用「彩色图标方块 + 大数字」的通用模板：
- * 数字本身用 28px 等宽字形承担视觉重量，靠排版层级区分。
- */
 const props = defineProps({
   label: { type: String, required: true },
   value: { type: [String, Number], required: true },
   hint: { type: String, default: '' },
   tone: { type: String, default: 'default' },
+  icon: { type: [Object, Function], default: null },
 });
 
 const toneClass = computed(
@@ -24,8 +21,11 @@ const toneClass = computed(
 
 <template>
   <div class="min-w-0">
-    <p class="text-xs text-muted mb-1">{{ label }}</p>
-    <p class="text-2xl font-semibold tabular-nums leading-none" :class="toneClass">{{ value }}</p>
-    <p v-if="hint" class="text-xs text-muted mt-1.5">{{ hint }}</p>
+    <div class="mb-2 flex items-center justify-between gap-2">
+      <p class="truncate text-xs font-medium text-muted">{{ label }}</p>
+      <component :is="icon" v-if="icon" class="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+    </div>
+    <p class="text-2xl sm:text-[28px] font-semibold leading-none tracking-tight tabular-nums" :class="toneClass">{{ value }}</p>
+    <p v-if="hint" class="mt-2 text-xs text-muted">{{ hint }}</p>
   </div>
 </template>

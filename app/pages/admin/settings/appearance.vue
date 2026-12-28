@@ -12,7 +12,6 @@ import Button from '~/components/ui/Button.vue';
 import Card from '~/components/ui/Card.vue';
 import Input from '~/components/ui/Input.vue';
 import ThemePreview from '~/components/ThemePreview.vue';
-import Toast from '~/components/Toast.vue';
 import { useToast } from '~/composables/useModal';
 import { useSiteSettings } from '~/composables/useSiteSettings';
 import { ACCENT_SWATCHES, FONT_STACKS, NEUTRALS, PRESET_THEMES, RADIUS_SCALES } from '~/theme/palettes';
@@ -29,7 +28,7 @@ const HUE_TRACK =
   'linear-gradient(to right, #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%)';
 
 const { settings, updateSettings } = useSiteSettings();
-const { showToast, isOpen: isToastOpen, toastConfig, closeToast } = useToast();
+const { showToast } = useToast();
 
 const saved = computed(() => resolveTheme(settings.value));
 // draft 为 null 表示「跟随已保存的主题」，避免设置异步到达后草稿与已保存值脱节
@@ -121,7 +120,7 @@ const activePresetName = computed(
 </script>
 
 <template>
-  <div class="p-6">
+  <div class="admin-container">
     <PageHeader
       title="主题定制"
       description="预设一键切换，或自行组合中性色系、强调色、圆角与字体。保存后全站立即生效。"
@@ -384,12 +383,6 @@ const activePresetName = computed(
       </Card>
     </div>
 
-    <Toast
-      :is-open="isToastOpen"
-      :message="toastConfig.message"
-      :type="toastConfig.type"
-      :duration="toastConfig.duration"
-      @close="closeToast"
-    />
+    
   </div>
 </template>

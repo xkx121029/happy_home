@@ -1,0 +1,55 @@
+{
+  "goal": "新增一个 API 端点并同步双栈，同时修正菜单页样式",
+  "intents": [
+    "feature"
+  ],
+  "affectedDomains": [],
+  "dualStackRequired": true,
+  "affectedFiles": [
+    "app/pages/",
+    "app/components/",
+    "app/assets/css/tokens.css",
+    "backend/scripts/smoke.mjs",
+    "backend/scripts/baseline.json"
+  ],
+  "requiredSync": [],
+  "risks": [
+    {
+      "id": "dual-stack",
+      "title": "Node 与 Rust 双栈同步",
+      "why": "两套后端共用 /api/v1 契约与同一 SQLite 库，单栈改动视为未完成"
+    },
+    {
+      "id": "contract",
+      "title": "132 项契约与 baseline.json 零意外漂移",
+      "why": "契约漂移会导致双栈行为不一致，需显式更新基线并记入日志"
+    },
+    {
+      "id": "tokens",
+      "title": "只用语义 token，禁止调色板/dark: 颜色",
+      "why": "npm run lint 的 check-tokens.mjs 会直接拦截"
+    }
+  ],
+  "gates": [
+    "lint",
+    "unit",
+    "audit",
+    "build",
+    "rust",
+    "smoke"
+  ],
+  "steps": [
+    "以 AGENTS.md 的唯一真源地图定位所有受影响模块，禁止抄第二份元数据",
+    "先写双栈契约与 smoke 用例，再成对实现 Node 与 Rust",
+    "按阶段门跑 lint / unit / rust / build / smoke，失败时用 diagnose 归因",
+    "用 review 审查变更风险，用 changelog 归纳更新日志并同步 backlog"
+  ],
+  "confidence": 0.86,
+  "reasoning": "基于项目语义图（业务域、双栈文件、契约与红线规则）推理",
+  "meta": {
+    "capability": "intake",
+    "mode": "local-heuristic",
+    "model": null,
+    "generatedAt": "2026-12-26T07:47:09.332Z"
+  }
+}

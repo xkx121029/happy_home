@@ -1,48 +1,55 @@
 <script setup>
-/**
- * 数据备份与导出。备份列表来自后端目录扫描；导出走客户端生成
- * （数据已在本地，无需往返后端）；导入后端没有端点，如实提示。
- */
 import {
   Download, Upload, Trash2, RotateCcw, Clock, FileJson, FileText, Archive,
   AlertTriangle, FolderOpen,
 } from 'lucide-vue-next';
-import { useAdminData } from '~/composables/useAdminData';
+import { useBackupsStore } from '~/stores/backups';
+import { resetSessionCaches } from '~/stores/utils/sessionRegistry';
 import { useToast } from '~/composables/useModal';
-import { backupsAPI } from '~/services/api';
+import { backupsAPI, postsAPI, pagesAPI, commentsAPI } from '~/services/api';
 import { getAuthToken } from '~/lib/http';
+import { formatBytes } from '~/lib/format';
 
 definePageMeta({ layout: 'admin' });
 
-const { backups, loadBackups, posts, pages, comments, ensureLoaded, loadAllData } = useAdminData();
+const backupsStore = useBackupsStore();
 const { showToast } = useToast();
+const backups = computed(() => backupsStore.backups);
 
 const activeTab = ref('backups');
 const selectedBackups = ref([]);
-const showRestoreConfirm = ref(null);
-const showDeleteConfirm = ref(null);
-const showBulkDeleteConfirm = ref(false);
+const { confirm } = useModal();
+const exportingType = ref('');
+const markdownLoading = ref(false);
 
-onMounted(async () => {
-  ensureLoaded();
-  loadBackups().catch(() => {
-    // 未登录或无权限时静默失败，页面会显示空列表
-  });
+// Markdown 导出列表只需要标题/日期：lite=1 不拉正文；点击导出时再单篇取正文
+const posts = shallowRef([]);
+
+onMounted(() => {
+  backupsStore.loadBackups().catch(() => showToast('备份列表加载失败', 'error'));
 });
 
-const formatSize = (bytes) => {
-  if (!bytes) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-};
+watch(activeTab, async (tab) => {
+  if (tab !== 'export' || posts.value.length || markdownLoading.value) return;
+  markdownLoading.value = true;
+  try {
+    const res = await postsAPI.getPage({ page: 1, perPage: 100, lite: 1 });
+    posts.value = res?.data || [];
+  } catch {
+    showToast('文章标题列表加载失败', 'error');
+  } finally {
+    markdownLoading.value = false;
+  }
+}, { immediate: true });
 
-const formatDate = (dateString) => {
-  const date = new Date(dateString);
-  if (Number.isNaN(date.getTime())) return dateString || '';
-  return date.toLocaleString('zh-CN');
-};
+const formatSize = (bytes) => formatBytes(bytes, { decimals: 2 });
+const formatDate = (value) => formatDateTimeLocal(value);
+function formatDateTimeLocal(value) {
+  if (!value) return '';
+  const text = String(value).replace(' ', 'T');
+  const date = new Date(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text) && !text.endsWith('Z') ? `${text}Z` : text);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('zh-CN');
+}
 
 const downloadFile = (filename, content, mime = 'application/json') => {
   const blob = new Blob([content], { type: `${mime};charset=utf-8` });
@@ -52,131 +59,125 @@ const downloadFile = (filename, content, mime = 'application/json') => {
   link.download = filename;
   document.body.appendChild(link);
   link.click();
-  document.body.removeChild(link);
+  link.remove();
   URL.revokeObjectURL(url);
 };
 
 const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
 
-const EXPORT_SOURCES = computed(() => ({
-  posts: { label: '文章', get: () => posts.value },
-  pages: { label: '页面', get: () => pages.value },
-  comments: { label: '评论', get: () => comments.value },
-}));
+async function fetchExportResources(type) {
+  if (type !== 'full') {
+    if (type === 'posts') return (await postsAPI.getAll())?.data || [];
+    if (type === 'pages') return (await pagesAPI.getAll())?.data || [];
+    if (type === 'comments') return (await commentsAPI.getAll())?.data || [];
+  }
+  const [postsRes, pagesRes, commentsRes] = await Promise.all([
+    postsAPI.getAll(), pagesAPI.getAll(), commentsAPI.getAll(),
+  ]);
+  return { posts: postsRes?.data || [], pages: pagesRes?.data || [], comments: commentsRes?.data || [] };
+}
 
-const handleExport = (type) => {
+const handleExport = async (type) => {
+  if (exportingType.value) return;
+  exportingType.value = type;
   try {
     if (type === 'full') {
-      const payload = {
-        exportedAt: new Date().toISOString(),
-        posts: posts.value,
-        pages: pages.value,
-        comments: comments.value,
-      };
-      downloadFile(`happyhome-全部数据-${stamp()}.json`, JSON.stringify(payload, null, 2));
-      showToast('已导出全部数据', 'success');
+      const data = await fetchExportResources('full');
+      downloadFile(`happyhome-全部数据-${stamp()}.json`, JSON.stringify({ exportedAt: new Date().toISOString(), ...data }, null, 2));
+      showToast('已导出全部文章、页面与评论 JSON', 'success');
       return;
     }
-    const source = EXPORT_SOURCES.value[type];
-    if (!source) return;
-    downloadFile(`happyhome-${source.label}-${stamp()}.json`, JSON.stringify(source.get() || [], null, 2));
-    showToast(`已导出${source.label}`, 'success');
+    const labels = { posts: '文章', pages: '页面', comments: '评论' };
+    const rows = await fetchExportResources(type);
+    downloadFile(`happyhome-${labels[type] || type}-${stamp()}.json`, JSON.stringify(rows, null, 2));
+    showToast(`已导出${labels[type] || type} JSON`, 'success');
+  } catch (err) {
+    showToast('导出失败：' + (err.message || '未知错误'), 'error');
+  } finally {
+    exportingType.value = '';
+  }
+};
+
+const htmlToMarkdown = (html) => {
+  if (!html) return '';
+  return String(html)
+    .replace(/<\s*br\s*\/?>/gi, '\n')
+    .replace(/<\s*h([1-6])[^>]*>([\s\S]*?)<\s*\/h\1>/gi, (_, level, text) => `\n${'#'.repeat(Number(level))} ${text.trim()}\n`)
+    .replace(/<\s*blockquote[^>]*>([\s\S]*?)<\s*\/blockquote>/gi, (_, text) => `\n> ${text.trim().replace(/\n/g, '\n> ')}\n`)
+    .replace(/<\s*pre[^>]*>\s*<\s*code[^>]*>([\s\S]*?)<\s*\/code>\s*<\s*\/pre>/gi, (_, code) => `\n\`\`\`\n${code.trim()}\n\`\`\`\n`)
+    .replace(/<\s*code[^>]*>([\s\S]*?)<\s*\/code>/gi, (_, code) => `\`${code}\``)
+    .replace(/<\s*(strong|b)[^>]*>([\s\S]*?)<\s*\/\1>/gi, '**$2**')
+    .replace(/<\s*(em|i)[^>]*>([\s\S]*?)<\s*\/\1>/gi, '*$2*')
+    .replace(/<\s*a[^>]*href\s*=\s*["']([^"']*)["'][^>]*>([\s\S]*?)<\s*\/a>/gi, '[$2]($1)')
+    .replace(/<\s*img[^>]*src\s*=\s*["']([^"']*)["'][^>]*alt\s*=\s*["']([^"']*)["'][^>]*\/?>/gi, '![$2]($1)')
+    .replace(/<\s*img[^>]*src\s*=\s*["']([^"']*)["'][^>]*\/?>/gi, '![]($1)')
+    .replace(/<\s*li[^>]*>([\s\S]*?)<\s*\/li>/gi, (_, text) => `- ${text.trim()}\n`)
+    .replace(/<\s*\/?\s*(ul|ol)[^>]*>/gi, '\n')
+    .replace(/<\s*p[^>]*>([\s\S]*?)<\s*\/p>/gi, (_, text) => `\n${text.trim()}\n`)
+    .replace(/<[^>]+>/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+};
+
+const handleExportMarkdown = async (postId) => {
+  try {
+    const res = await postsAPI.getById(postId);
+    const post = res?.data;
+    if (!post) throw new Error('文章不存在');
+    const frontMatter = ['---', `title: "${String(post.title).replace(/"/g, '\\"')}"`, `date: ${post.createdAt || ''}`, `category: ${post.category || ''}`, `status: ${post.status || ''}`, '---', ''].join('\n');
+    downloadFile(`${post.id}.md`, `${frontMatter}\n# ${post.title}\n\n${htmlToMarkdown(post.content)}\n`, 'text/markdown');
+    showToast(`已导出《${post.title}》Markdown`, 'success');
   } catch (err) {
     showToast('导出失败：' + (err.message || '未知错误'), 'error');
   }
 };
 
-// 简易 HTML → Markdown。只覆盖编辑器实际会产出的标签。
-const htmlToMarkdown = (html) => {
-  if (!html) return '';
-  let md = String(html);
-  md = md.replace(/<\s*br\s*\/?>/gi, '\n');
-  md = md.replace(/<\s*h([1-6])[^>]*>([\s\S]*?)<\s*\/h\1>/gi, (_, level, text) => `\n${'#'.repeat(Number(level))} ${text.trim()}\n`);
-  md = md.replace(/<\s*blockquote[^>]*>([\s\S]*?)<\s*\/blockquote>/gi, (_, text) => `\n> ${text.trim().replace(/\n/g, '\n> ')}\n`);
-  md = md.replace(/<\s*pre[^>]*>\s*<\s*code[^>]*>([\s\S]*?)<\s*\/code>\s*<\s*\/pre>/gi, (_, code) => `\n\`\`\`\n${code.trim()}\n\`\`\`\n`);
-  md = md.replace(/<\s*code[^>]*>([\s\S]*?)<\s*\/code>/gi, (_, code) => `\`${code}\``);
-  md = md.replace(/<\s*strong[^>]*>([\s\S]*?)<\s*\/strong>/gi, '**$1**');
-  md = md.replace(/<\s*b[^>]*>([\s\S]*?)<\s*\/b>/gi, '**$1**');
-  md = md.replace(/<\s*em[^>]*>([\s\S]*?)<\s*\/em>/gi, '*$1*');
-  md = md.replace(/<\s*i[^>]*>([\s\S]*?)<\s*\/i>/gi, '*$1*');
-  md = md.replace(/<\s*a[^>]*href\s*=\s*["']([^"']*)["'][^>]*>([\s\S]*?)<\s*\/a>/gi, '[$2]($1)');
-  md = md.replace(/<\s*img[^>]*src\s*=\s*["']([^"']*)["'][^>]*alt\s*=\s*["']([^"']*)["'][^>]*\/?>/gi, '![$2]($1)');
-  md = md.replace(/<\s*img[^>]*src\s*=\s*["']([^"']*)["'][^>]*\/?>/gi, '![]($1)');
-  md = md.replace(/<\s*li[^>]*>([\s\S]*?)<\s*\/li>/gi, (_, text) => `- ${text.trim()}\n`);
-  md = md.replace(/<\s*(ul|ol)[^>]*>/gi, '\n');
-  md = md.replace(/<\s*\/\s*(ul|ol)\s*>/gi, '\n');
-  md = md.replace(/<\s*p[^>]*>([\s\S]*?)<\s*\/p>/gi, (_, text) => `\n${text.trim()}\n`);
-  md = md.replace(/<\s*\/?\s*(div|span|section|article)[^>]*>/gi, '');
-  md = md.replace(/<[^>]+>/g, '');
-  return md.replace(/\n{3,}/g, '\n\n').trim();
-};
-
-const handleExportMarkdown = (postId) => {
-  const post = (posts.value || []).find((p) => p.id === postId);
-  if (!post) {
-    showToast('文章不存在', 'error');
-    return;
-  }
-  const frontMatter = [
-    '---',
-    `title: ${post.title}`,
-    `date: ${post.createdAt || ''}`,
-    `category: ${post.category || ''}`,
-    `status: ${post.status || ''}`,
-    '---',
-    '',
-  ].join('\n');
-  const body = `${frontMatter}# ${post.title}\n\n${htmlToMarkdown(post.content)}\n`;
-  downloadFile(`${post.slug || post.id}.md`, body, 'text/markdown');
-  showToast('已导出 Markdown', 'success');
-};
-
 const handleCreateFullBackup = async () => {
   try {
-    await backupsAPI.create({});
-    await loadBackups();
-    showToast('完整备份创建成功', 'success');
+    await backupsStore.createBackup({});
+    await backupsStore.loadBackups();
+    showToast('完整数据库备份已创建', 'success');
   } catch (err) {
     showToast('备份失败：' + (err.message || '未知错误'), 'error');
   }
 };
 
-// 后端只做整库文件级备份；按内容类型拆分的备份在文件层面没有意义，
-// 因此改为导出对应内容的 JSON —— 与按钮文案承诺的一致。
 const handleCreateCustomBackup = (type) => handleExport(type);
 
 const handleRestore = async (id) => {
-  showRestoreConfirm.value = null;
+  const ok = await confirm({
+    title: '恢复数据库备份',
+    message: '恢复会用备份文件覆盖当前数据库内容，请确认已了解此风险。建议恢复前先创建一次当前备份。',
+    type: 'warning',
+    confirmText: '确认恢复',
+  });
+  if (!ok) return;
   try {
-    const res = await backupsAPI.restore(id);
-    await Promise.all([loadAllData(), loadBackups()]);
-    showToast(res.message || '已恢复', 'success');
+    const res = await backupsStore.restoreBackup(id);
+    resetSessionCaches();
+    await backupsStore.loadBackups();
+    showToast(res.message || '数据库已恢复，本地缓存已同步刷新', 'success');
   } catch (err) {
     showToast('恢复失败：' + (err.message || '未知错误'), 'error');
   }
 };
 
 const handleDelete = async (id) => {
-  showDeleteConfirm.value = null;
+  const ok = await confirm({ title: '删除备份文件', message: '确定删除这个备份文件吗？删除后无法找回。', type: 'error', confirmText: '删除' });
+  if (!ok) return;
   try {
-    await backupsAPI.delete(id);
+    await backupsStore.deleteBackup(id);
     selectedBackups.value = selectedBackups.value.filter((x) => x !== id);
-    await loadBackups();
-    showToast('备份已删除', 'success');
+    await backupsStore.loadBackups();
+    showToast('备份文件已删除', 'success');
   } catch (err) {
     showToast('删除失败：' + (err.message || '未知错误'), 'error');
   }
 };
 
 const handleDownload = (id) => {
-  // 走后端下载端点（需要带 token），用 fetch 取 blob 再另存
-  fetch(backupsAPI.getDownloadUrl(id), {
-    headers: { Authorization: `Bearer ${getAuthToken() || ''}` },
-  })
-    .then((res) => {
-      if (!res.ok) throw new Error('下载失败');
-      return res.blob();
-    })
+  fetch(backupsAPI.getDownloadUrl(id), { headers: { Authorization: `Bearer ${getAuthToken() || ''}` } })
+    .then((res) => { if (!res.ok) throw new Error('下载失败'); return res.blob(); })
     .then((blob) => {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -184,15 +185,10 @@ const handleDownload = (id) => {
       link.download = id;
       document.body.appendChild(link);
       link.click();
-      document.body.removeChild(link);
+      link.remove();
       URL.revokeObjectURL(url);
     })
     .catch((err) => showToast(err.message || '下载失败', 'error'));
-};
-
-const handleImport = () => {
-  // 导入需要完整的校验与合并策略，后端没有对应端点，如实告知而不是伪造成功
-  showToast('导入功能尚未实现，可先用导出功能备份现有数据', 'info');
 };
 
 const toggleSelectBackup = (id) => {
@@ -202,36 +198,27 @@ const toggleSelectBackup = (id) => {
 };
 
 const handleBulkDelete = async () => {
-  if (selectedBackups.value.length === 0) return;
+  if (!selectedBackups.value.length) return;
+  const ok = await confirm({ title: '批量删除备份', message: `确定删除选中的 ${selectedBackups.value.length} 个备份文件吗？`, type: 'error', confirmText: '删除所选' });
+  if (!ok) return;
   const ids = [...selectedBackups.value];
-  showBulkDeleteConfirm.value = false;
-  try {
-    await Promise.all(ids.map((id) => backupsAPI.delete(id)));
-    selectedBackups.value = [];
-    await loadBackups();
-    showToast(`已删除 ${ids.length} 个备份`, 'success');
-  } catch (err) {
-    showToast('部分备份删除失败：' + (err.message || '未知错误'), 'error');
-    await loadBackups();
-  }
+  const results = await Promise.allSettled(ids.map((id) => backupsStore.deleteBackup(id)));
+  selectedBackups.value = [];
+  await backupsStore.loadBackups();
+  const okCount = results.filter((r) => r.status === 'fulfilled').length;
+  if (okCount === ids.length) showToast(`已删除 ${okCount} 个备份`, 'success');
+  else showToast(`已删除 ${okCount} 个，失败 ${ids.length - okCount} 个`, 'warning');
 };
 
 const getBackupTypeLabel = (type) => ({ manual: '手动备份', auto: '自动备份' })[type] || type;
-
-const getBackupTypeClass = (type) => {
-  const classes = {
-    manual: 'bg-accent/12 text-accent',
-    auto: 'bg-surface-2 text-muted',
-  };
-  return classes[type] || 'bg-surface-2 text-muted';
-};
+const getBackupTypeClass = (type) => (type === 'manual' ? 'bg-accent/12 text-accent' : 'bg-surface-2 text-muted');
 </script>
 
 <template>
-  <div class="p-6">
+  <div class="admin-container">
     <div class="mb-6 flex items-center justify-between flex-wrap gap-4">
       <div>
-        <h1 class="text-2xl font-bold text-fg">数据备份与导出</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-fg">数据备份与导出</h1>
         <p class="text-muted mt-1">管理网站数据备份、导出和导入</p>
       </div>
     </div>
@@ -299,7 +286,7 @@ const getBackupTypeClass = (type) => {
             v-if="selectedBackups.length > 0"
             type="button"
             class="px-3 py-1.5 text-danger hover:bg-danger/12 rounded-lg flex items-center gap-2"
-            @click="showBulkDeleteConfirm = true"
+            @click="handleBulkDelete"
           >
             <Trash2 class="w-4 h-4" />
             删除选中 ({{ selectedBackups.length }})
@@ -321,7 +308,8 @@ const getBackupTypeClass = (type) => {
             <input
               type="checkbox"
               :checked="selectedBackups.includes(backup.id)"
-              class="w-4 h-4 rounded border-line"
+              :aria-label="`选择备份 ${backup.name}`"
+              class="h-4 w-4 rounded border-line accent-accent"
               @change="toggleSelectBackup(backup.id)"
             />
 
@@ -342,13 +330,13 @@ const getBackupTypeClass = (type) => {
             </div>
 
             <div class="flex items-center gap-2">
-              <button type="button" class="p-2 text-accent hover:bg-accent/12 rounded-lg transition-colors" title="下载" @click="handleDownload(backup.id)">
+              <button type="button" class="p-2 text-accent hover:bg-accent/12 rounded-lg transition-colors" title="下载" aria-label="下载备份" @click="handleDownload(backup.id)">
                 <Download class="w-4 h-4" />
               </button>
-              <button type="button" class="p-2 text-success hover:bg-success/12 rounded-lg transition-colors" title="恢复" @click="showRestoreConfirm = backup.id">
+              <button type="button" class="p-2 text-success hover:bg-success/12 rounded-lg transition-colors" title="恢复" aria-label="恢复备份" @click="handleRestore(backup.id)">
                 <RotateCcw class="w-4 h-4" />
               </button>
-              <button type="button" class="p-2 text-danger hover:bg-danger/12 rounded-lg transition-colors" title="删除" @click="showDeleteConfirm = backup.id">
+              <button type="button" class="p-2 text-danger hover:bg-danger/12 rounded-lg transition-colors" title="删除" aria-label="删除备份" @click="handleDelete(backup.id)">
                 <Trash2 class="w-4 h-4" />
               </button>
             </div>
@@ -412,74 +400,18 @@ const getBackupTypeClass = (type) => {
       </div>
     </div>
 
-    <!-- 数据导入 -->
-    <div v-else-if="activeTab === 'import'" class="space-y-6">
-      <div class="bg-surface rounded-xl shadow-sm border border-line p-6">
-        <h2 class="text-lg font-semibold text-fg mb-4">导入数据</h2>
-        <p class="text-muted mb-6">从 JSON 备份文件导入网站数据。</p>
-        <p class="text-muted mb-4">导入功能当前尚未实现。</p>
-        <label class="inline-flex items-center gap-2 px-4 py-2 bg-accent text-accent-fg rounded-lg hover:bg-accent-700 cursor-pointer transition-colors" @click.prevent="handleImport">
-          <Upload class="w-4 h-4" />
-          选择文件
-          <input type="file" accept=".json" class="hidden" />
-        </label>
-        <div class="mt-6 p-4 bg-warning/14 rounded-xl">
-          <div class="flex items-start gap-3">
-            <AlertTriangle class="w-5 h-5 text-warning mt-0.5" />
-            <div>
-              <h3 class="font-medium text-warning">当前可用的替代方案</h3>
-              <ul class="mt-2 text-sm text-warning space-y-1">
-                <li>• 使用「数据导出」定期导出 JSON 备份</li>
-                <li>• 使用「备份管理」的完整备份功能备份数据库文件</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 恢复确认 -->
-    <div v-if="showRestoreConfirm" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div class="bg-surface rounded-xl p-6 max-w-md w-full mx-4 text-center">
-        <div class="w-10 h-10 bg-warning/14 rounded-full flex items-center justify-center mx-auto mb-4">
-          <AlertTriangle class="w-5 h-5 text-warning" />
-        </div>
-        <h3 class="text-lg font-semibold text-fg">确认恢复备份</h3>
-        <p class="text-muted mb-6">恢复操作会用备份覆盖当前数据，且不可撤销。</p>
-        <div class="flex gap-3">
-          <button type="button" class="flex-1 px-4 py-2 border border-line text-fg rounded-lg hover:bg-surface-2" @click="showRestoreConfirm = null">取消</button>
-          <button type="button" class="flex-1 px-4 py-2 bg-accent text-accent-fg rounded-lg hover:bg-accent-700" @click="handleRestore(showRestoreConfirm)">确认恢复</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 删除确认 -->
-    <div v-if="showDeleteConfirm" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div class="bg-surface rounded-xl p-6 max-w-md w-full mx-4 text-center">
-        <div class="w-10 h-10 bg-danger/12 rounded-full flex items-center justify-center mx-auto mb-4">
-          <Trash2 class="w-5 h-5 text-danger" />
-        </div>
-        <h3 class="text-lg font-semibold text-fg">确认删除备份</h3>
-        <p class="text-muted mb-6">删除后这份备份将无法找回。</p>
-        <div class="flex gap-3">
-          <button type="button" class="flex-1 px-4 py-2 border border-line text-fg rounded-lg hover:bg-surface-2" @click="showDeleteConfirm = null">取消</button>
-          <button type="button" class="flex-1 px-4 py-2 bg-danger text-danger-fg rounded-lg hover:opacity-90" @click="handleDelete(showDeleteConfirm)">确认删除</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 批量删除确认 -->
-    <div v-if="showBulkDeleteConfirm" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div class="bg-surface rounded-xl p-6 max-w-md w-full mx-4 text-center">
-        <div class="w-10 h-10 bg-danger/12 rounded-full flex items-center justify-center mx-auto mb-4">
-          <Trash2 class="w-5 h-5 text-danger" />
-        </div>
-        <h3 class="text-lg font-semibold text-fg">确认批量删除</h3>
-        <p class="text-muted mb-6">将删除选中的 {{ selectedBackups.length }} 个备份，且无法找回。</p>
-        <div class="flex gap-3">
-          <button type="button" class="flex-1 px-4 py-2 border border-line text-fg rounded-lg hover:bg-surface-2" @click="showBulkDeleteConfirm = false">取消</button>
-          <button type="button" class="flex-1 px-4 py-2 bg-danger text-danger-fg rounded-lg hover:opacity-90" @click="handleBulkDelete">确认删除</button>
-        </div>
+    <!-- 数据导入说明 -->
+    <div v-else-if="activeTab === 'import'" class="surface-card p-6 sm:p-8">
+      <h2 class="text-lg font-semibold text-fg">关于数据导入</h2>
+      <p class="mt-2 max-w-2xl text-sm leading-relaxed text-muted">当前后端不提供「JSON 全量合并导入」端点，为避免伪造成功或覆盖冲突，这里不提供假装可用的文件上传框。</p>
+      <ul class="mt-4 list-disc space-y-2 pl-5 text-sm text-muted">
+        <li>数据库灾难恢复：在「备份管理」中创建整库快照并使用「恢复」。</li>
+        <li>导出单篇内容：在「数据导出」标签页将文章导出为 Markdown。</li>
+        <li>迁移站点参数：前往「设置 → 备份恢复」导入设置 JSON。</li>
+      </ul>
+      <div class="mt-6 flex flex-wrap gap-3">
+        <button type="button" class="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-fg" @click="activeTab = 'backups'">返回备份管理</button>
+        <NuxtLink to="/admin/settings" class="rounded-lg border border-line px-4 py-2 text-sm font-medium text-fg hover:bg-surface-2">前往设置备份</NuxtLink>
       </div>
     </div>
   </div>

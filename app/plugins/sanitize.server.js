@@ -9,12 +9,13 @@
  */
 import sanitizeHtmlLib from 'sanitize-html';
 import { ALLOWED_TAGS, ALLOWED_ATTR } from '~/lib/sanitizePolicy';
+import { contentToHtml } from '~/lib/markdown';
 
 const SCHEMES = ['http', 'https', 'mailto', 'tel'];
 
 export function sanitizeHtml(dirty) {
   if (!dirty) return '';
-  return sanitizeHtmlLib(String(dirty), {
+  return sanitizeHtmlLib(contentToHtml(dirty), {
     allowedTags: ALLOWED_TAGS,
     // sanitize-html 按标签名建索引，「对所有标签生效」用 * 表示
     allowedAttributes: { '*': ALLOWED_ATTR },

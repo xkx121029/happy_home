@@ -1,32 +1,31 @@
 <script setup>
-/**
- * 侧栏「网站信息」小工具。
- */
-import { Globe, LogIn } from 'lucide-vue-next';
+import { Globe, Rss, LogIn, LayoutDashboard } from 'lucide-vue-next';
+import { useAuth } from '~/composables/useAuth';
 
 const props = defineProps({ settings: { type: Object, default: () => ({}) } });
-
+const { isAuthenticated } = useAuth();
 const siteName = computed(() => props.settings.siteName || 'HappyHome');
 </script>
 
 <template>
-  <div class="bg-surface rounded-xl shadow-sm border border-line p-4">
-    <h3 class="font-bold text-fg mb-4 flex items-center gap-2">
-      <Globe class="w-4 h-4" />
-      网站信息
+  <section class="surface-card p-4 sm:p-5">
+    <h3 class="mb-3 flex items-center gap-2 text-sm font-semibold text-fg">
+      <Globe class="h-4 w-4 text-accent" aria-hidden="true" />网站信息
     </h3>
-    <ul class="space-y-2 text-sm">
+    <ul class="space-y-1 text-xs">
+      <li><NuxtLink to="/" class="block rounded-lg px-2.5 py-2 font-medium text-fg hover:bg-surface-2 hover:text-accent">{{ siteName }}</NuxtLink></li>
       <li>
-        <NuxtLink to="/" class="text-fg hover:text-accent transition-colors">
-          {{ siteName }}
-        </NuxtLink>
+        <a href="/feed.xml" class="flex items-center gap-2 rounded-lg px-2.5 py-2 text-fg hover:bg-surface-2 hover:text-accent">
+          <Rss class="h-3.5 w-3.5 text-muted" />RSS 订阅源
+        </a>
       </li>
       <li>
-        <NuxtLink to="/login" class="flex items-center gap-2 text-fg hover:text-accent transition-colors">
-          <LogIn class="w-3 h-3" />
-          登录
+        <NuxtLink :to="isAuthenticated ? '/admin' : '/login'" class="flex items-center gap-2 rounded-lg px-2.5 py-2 text-fg hover:bg-surface-2 hover:text-accent">
+          <LayoutDashboard v-if="isAuthenticated" class="h-3.5 w-3.5 text-muted" />
+          <LogIn v-else class="h-3.5 w-3.5 text-muted" />
+          {{ isAuthenticated ? '管理后台' : '登录账号' }}
         </NuxtLink>
       </li>
     </ul>
-  </div>
+  </section>
 </template>

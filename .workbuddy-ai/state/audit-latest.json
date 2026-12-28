@@ -1,0 +1,75 @@
+{
+  "tool": "happy_home agent audit",
+  "generatedAt": "2026-12-28T12:41:00.194Z",
+  "score": 100,
+  "summary": {
+    "pass": 10,
+    "warn": 0,
+    "fail": 0
+  },
+  "checks": [
+    {
+      "id": "structure",
+      "name": "关键目录与唯一真源",
+      "status": "pass",
+      "detail": "14 个关键文件/目录齐全"
+    },
+    {
+      "id": "rust-modules",
+      "name": "Rust 业务域与插件目录完整性",
+      "status": "pass",
+      "detail": "20 个 Rust 业务域，39 个内置插件目录"
+    },
+    {
+      "id": "contract-baseline",
+      "name": "API 契约与响应形状门禁",
+      "status": "pass",
+      "detail": "108 处 record() 断言，基线 4 组，diffAgainstBaseline 已启用"
+    },
+    {
+      "id": "frontend-tests",
+      "name": "前端单测覆盖",
+      "status": "pass",
+      "detail": "4 个测试文件，21 个 test() 用例"
+    },
+    {
+      "id": "token-guard",
+      "name": "设计令牌与 v-html 护栏",
+      "status": "pass",
+      "detail": "无调色板类名 / dark: 颜色变体，v-html 变量命名合规"
+    },
+    {
+      "id": "docs-freshness",
+      "name": "文档与代码事实一致性",
+      "status": "pass",
+      "detail": "未发现过时路径或已实现却标注未实现的漂移",
+      "findings": []
+    },
+    {
+      "id": "secret-hygiene",
+      "name": "凭据卫生（已跟踪文件）",
+      "status": "pass",
+      "detail": "未发现明文默认口令或 JWT 密钥",
+      "findings": []
+    },
+    {
+      "id": "stub-scan",
+      "name": "业务代码功能桩扫描",
+      "status": "pass",
+      "detail": "业务代码中无活跃 TODO/FIXME/功能桩",
+      "findings": []
+    },
+    {
+      "id": "agent-spec",
+      "name": "Agent 规范与待办追踪完整性",
+      "status": "pass",
+      "detail": "7 个角色、流程阶段门、backlog（12 项）齐全"
+    },
+    {
+      "id": "ci-gate",
+      "name": "CI 全流程门禁",
+      "status": "pass",
+      "detail": "agent-gate.yml 已配置"
+    }
+  ]
+}

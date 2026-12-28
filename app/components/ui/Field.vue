@@ -1,8 +1,4 @@
 <script setup>
-/**
- * 表单字段容器：标签 + 说明 + 错误提示。
- * 插槽作用域带出无障碍属性（id / aria-describedby / aria-invalid）。
- */
 const props = defineProps({
   label: { type: String, default: '' },
   htmlFor: { type: String, default: undefined },
@@ -11,26 +7,31 @@ const props = defineProps({
   required: { type: Boolean, default: false },
 });
 
+const uid = useId();
+const fieldId = computed(() => props.htmlFor || `field-${uid}`);
+
 const describedBy = computed(() => {
-  const ids = [props.description ? `${props.htmlFor}-desc` : null, props.error ? `${props.htmlFor}-err` : null].filter(
-    Boolean
-  );
-  return ids.join(' ') || undefined;
+  const ids = [
+    props.description ? `${fieldId.value}-desc` : null,
+    props.error ? `${fieldId.value}-err` : null,
+  ].filter(Boolean);
+  return ids.length ? ids.join(' ') : undefined;
 });
 </script>
 
 <template>
   <div class="space-y-1.5">
-    <label v-if="label" :for="htmlFor" class="block text-sm font-medium text-fg">
+    <label v-if="label" :for="fieldId" class="block text-sm font-medium text-fg">
       {{ label }}
-      <span v-if="required" class="ml-0.5 text-danger">*</span>
+      <span v-if="required" class="ml-0.5 text-danger" aria-hidden="true">*</span>
+      <span v-if="required" class="sr-only">（必填）</span>
     </label>
-    <p v-if="description" :id="`${htmlFor}-desc`" class="text-xs text-muted">{{ description }}</p>
     <slot
-      :id="htmlFor"
+      :id="fieldId"
       :aria-describedby="describedBy"
-      :aria-invalid="Boolean(error)"
+      :aria-invalid="error ? true : undefined"
     />
-    <p v-if="error" :id="`${htmlFor}-err`" class="text-xs text-danger">{{ error }}</p>
+    <p v-if="description" :id="`${fieldId}-desc`" class="text-xs text-muted">{{ description }}</p>
+    <p v-if="error" :id="`${fieldId}-err`" class="text-xs font-medium text-danger">{{ error }}</p>
   </div>
 </template>

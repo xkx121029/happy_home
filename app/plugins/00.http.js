@@ -17,4 +17,9 @@ export default defineNuxtPlugin(() => {
     : config.public.apiUnversioned;
 
   configureHttpBase({ base, unversionedBase });
+
+  // 供 Pinia 领域 store 在数据变更后精确失效公开页的 useAsyncData 缓存
+  if (import.meta.client) {
+    globalThis.__hhRefreshNuxtData = (keys) => refreshNuxtData(keys);
+  }
 });

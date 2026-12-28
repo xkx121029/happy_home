@@ -1,4 +1,13 @@
 <script setup>
+import { storeToRefs } from 'pinia';
+import { useCommentsStore } from '~/stores/comments';
+import { usePostsStore } from '~/stores/posts';
+const commentsStore = useCommentsStore();
+const postsStore = usePostsStore();
+const { comments } = storeToRefs(commentsStore);
+const posts = ref([]);
+const commentsCrud = commentsStore.commentsCrud;
+const ensureLoaded = (options = {}) => Promise.all([commentsStore.ensureLoaded(options), postsStore.fetchPage({ page: 1, perPage: 100, lite: 1 }).then((res) => { posts.value = res?.data || []; })]);
 /**
  * 评论管理。
  *
@@ -10,19 +19,17 @@
 import { Mail, User, Check, AlertTriangle, Trash2, Reply, MessageSquare, Search } from 'lucide-vue-next';
 import Modal from '~/components/Modal.vue';
 import { useToast } from '~/composables/useModal';
-import { useAdminData } from '~/composables/useAdminData';
-
 definePageMeta({ layout: 'admin' });
 
 const { showToast } = useToast();
-const { comments, posts, commentsCrud, ensureLoaded } = useAdminData();
+
 
 const activeTab = ref('all');
 const searchQuery = ref('');
 const selectedComments = ref([]);
 const replyingTo = ref(null);
 const replyForm = ref({ author: '', email: '', content: '' });
-const confirmModal = ref({ isOpen: false, title: '', message: '', onConfirm: null });
+const { confirm } = useModal();
 
 onMounted(() => ensureLoaded());
 
@@ -75,22 +82,16 @@ const handleSelect = (id) => {
 const handleApprove = (id) => commentsCrud.updateStatus(id, 'approved');
 const handleSpam = (id) => commentsCrud.updateStatus(id, 'spam');
 
-const handleTrash = (id) => {
-  confirmModal.value = {
-    isOpen: true,
-    title: '确认移到回收站',
-    message: '确定要将这条评论移到回收站吗？',
-    onConfirm: () => commentsCrud.updateStatus(id, 'trash'),
-  };
+const handleTrash = async (id) => {
+  if (await confirm({ title: '确认移到回收站', message: '确定要将这条评论移到回收站吗？' })) {
+    await commentsCrud.updateStatus(id, 'trash');
+  }
 };
 
-const handleDelete = (id) => {
-  confirmModal.value = {
-    isOpen: true,
-    title: '确认删除',
-    message: '确定要永久删除这条评论及其回复吗？',
-    onConfirm: () => commentsCrud.delete(id),
-  };
+const handleDelete = async (id) => {
+  if (await confirm({ title: '确认删除', message: '确定要永久删除这条评论及其回复吗？', type: 'error', confirmText: '删除' })) {
+    await commentsCrud.delete(id);
+  }
 };
 
 const handleBulkApprove = () => {
@@ -98,16 +99,13 @@ const handleBulkApprove = () => {
   selectedComments.value = [];
 };
 
-const handleBulkDelete = () => {
-  confirmModal.value = {
-    isOpen: true,
-    title: '确认批量删除',
-    message: `确定要永久删除选中的 ${selectedComments.value.length} 条评论吗？`,
-    onConfirm: () => {
-      selectedComments.value.forEach((id) => commentsCrud.delete(id));
-      selectedComments.value = [];
-    },
-  };
+const handleBulkDelete = async () => {
+  if (!selectedComments.value.length) return;
+  const ids = [...selectedComments.value];
+  if (await confirm({ title: '确认批量删除', message: `确定要永久删除选中的 ${ids.length} 条评论吗？`, type: 'error', confirmText: '删除所选' })) {
+    await Promise.allSettled(ids.map((id) => commentsCrud.delete(id)));
+    selectedComments.value = selectedComments.value.filter((id) => !ids.includes(id));
+  }
 };
 
 const handleReply = (commentId) => {
@@ -140,9 +138,9 @@ const cancelReply = () => {
 </script>
 
 <template>
-  <div class="p-6">
+  <div class="admin-container">
     <div class="mb-6">
-      <h1 class="text-2xl font-bold text-fg">评论管理</h1>
+      <h1 class="text-2xl font-semibold tracking-tight text-fg">评论管理</h1>
       <p class="text-muted mt-1">管理用户评论和回复</p>
     </div>
 
@@ -339,13 +337,5 @@ const cancelReply = () => {
       </div>
     </div>
 
-    <Modal
-      :is-open="confirmModal.isOpen"
-      :title="confirmModal.title"
-      :message="confirmModal.message"
-      type="confirm"
-      :on-confirm="confirmModal.onConfirm"
-      @close="confirmModal.isOpen = false"
-    />
   </div>
 </template>

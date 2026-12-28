@@ -407,6 +407,18 @@ export function themeVars(theme, mode = 'light') {
     if (name) vars[name] = Array.isArray(value) ? value.join(' ') : value;
   }
 
+  // 扩展语义层级（三级面、强描边）随主题同步推导，局部预览与全站效果一致
+  vars['--c-surface-3'] = mix(
+    toRgb(neutral[mode].surface2),
+    mode === 'light' ? BLACK : WHITE,
+    mode === 'light' ? 0.06 : 0.05
+  ).join(' ');
+  vars['--c-border-strong'] = mix(
+    toRgb(neutral[mode].border),
+    toRgb(neutral[mode].fg),
+    0.28
+  ).join(' ');
+
   vars['--r-sm'] = radius.vars.sm;
   vars['--r'] = radius.vars.r;
   vars['--r-md'] = radius.vars.md;

@@ -1,8 +1,6 @@
 <script setup>
-/**
- * 错误状态组件（列表加载失败等场景）。技术详情只在开发环境展示。
- */
 import { AlertCircle, RefreshCw, Home } from 'lucide-vue-next';
+import Button from '~/components/ui/Button.vue';
 
 const props = defineProps({
   title: { type: String, default: '加载失败' },
@@ -12,52 +10,29 @@ const props = defineProps({
   fullPage: { type: Boolean, default: false },
 });
 
-defineEmits(['retry', 'goHome']);
-
-const containerClass = computed(() => (props.fullPage ? 'min-h-screen flex items-center justify-center p-4' : 'py-12 px-4'));
+const emit = defineEmits(['retry', 'goHome']);
 const detail = computed(() => props.error?.stack || props.error?.message || String(props.error || ''));
-// 模板表达式里不能写 import.meta，提到这里
 const isDev = import.meta.dev;
 </script>
 
 <template>
-  <div :class="containerClass">
-    <div class="text-center" :class="fullPage ? '' : 'max-w-md mx-auto'">
-      <div class="w-20 h-20 mx-auto mb-6 bg-danger/12 rounded-full flex items-center justify-center">
-        <AlertCircle class="w-10 h-10 text-danger" />
+  <div :class="fullPage ? 'flex min-h-[70vh] items-center justify-center p-4' : 'px-4 py-12 sm:py-16'">
+    <div class="mx-auto max-w-md text-center" role="alert">
+      <div class="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-danger/10 text-danger">
+        <AlertCircle class="h-5 w-5" aria-hidden="true" />
       </div>
+      <h2 class="text-lg font-semibold text-fg">{{ title }}</h2>
+      <p class="mt-1.5 text-sm text-muted">{{ message }}</p>
 
-      <h2 class="text-xl font-bold text-fg mb-2">{{ title }}</h2>
-      <p class="text-muted mb-6">{{ message }}</p>
+      <details v-if="showDetails && isDev && error" class="mt-4 rounded-lg bg-surface-2 p-3 text-left">
+        <summary class="cursor-pointer text-xs font-medium text-muted">技术详情</summary>
+        <pre class="mt-2 max-h-40 overflow-auto font-mono text-xs text-danger whitespace-pre-wrap">{{ detail }}</pre>
+      </details>
 
-      <div
-        v-if="showDetails && isDev && error"
-        class="mb-6 text-left bg-surface-2 rounded-lg p-4 max-h-40 overflow-auto"
-      >
-        <p class="text-xs font-mono text-danger break-all">{{ detail }}</p>
-      </div>
-
-      <div class="flex flex-col sm:flex-row gap-3 justify-center">
+      <div class="mt-6 flex flex-wrap items-center justify-center gap-2.5">
         <slot name="actions">
-          <button
-            v-if="$attrs.onRetry"
-            type="button"
-            class="inline-flex items-center justify-center gap-2 px-6 py-3 bg-accent hover:bg-accent-700 text-accent-fg rounded-xl font-medium transition-colors"
-            @click="$emit('retry')"
-          >
-            <RefreshCw class="w-4 h-4" />
-            重试
-          </button>
-
-          <button
-            v-if="$attrs.onGoHome"
-            type="button"
-            class="inline-flex items-center justify-center gap-2 px-6 py-3 bg-surface-2 hover:bg-line text-fg rounded-xl font-medium transition-colors"
-            @click="$emit('goHome')"
-          >
-            <Home class="w-4 h-4" />
-            返回首页
-          </button>
+          <Button v-if="$attrs.onRetry" :icon-left="RefreshCw" @click="emit('retry')">重试</Button>
+          <Button v-if="$attrs.onGoHome" variant="outline" :icon-left="Home" @click="emit('goHome')">返回首页</Button>
         </slot>
       </div>
     </div>

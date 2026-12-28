@@ -12,8 +12,6 @@ import { pluginsAPI } from '~/services/api';
 import { usePlugins } from '~/composables/usePlugins';
 import { useResource } from '~/composables/useResource';
 import { useModal, useToast } from '~/composables/useModal';
-import Modal from '~/components/Modal.vue';
-import Toast from '~/components/Toast.vue';
 import PageHeader from '~/components/ui/PageHeader.vue';
 import Card from '~/components/ui/Card.vue';
 import Button from '~/components/ui/Button.vue';
@@ -36,8 +34,8 @@ const SOURCE_STATUS_TEXT = {
 };
 
 const { refresh: refreshInstalled } = usePlugins();
-const { isOpen: isModalOpen, modalConfig, closeModal, confirm } = useModal();
-const { isOpen: isToastOpen, toastConfig, showToast, closeToast } = useToast();
+const { confirm } = useModal();
+const { showToast } = useToast();
 
 const { data, isLoading, error, refetch } = useResource(() => pluginsAPI.getMarket(), {
   initialData: { categories: [], plugins: [], source: {} },
@@ -103,7 +101,7 @@ const handleInstall = async (plugin) => {
 </script>
 
 <template>
-  <div class="p-6">
+  <div class="admin-container">
     <PageHeader
       title="插件市场"
       description="插件代码随程序发布，这里管的是安装与启用。远端市场源只提供版本信息与条目展示，不会把外部代码拉进来执行。"
@@ -229,23 +227,7 @@ const handleInstall = async (plugin) => {
       </Card>
     </div>
 
-    <Modal
-      :is-open="isModalOpen"
-      :title="modalConfig.title"
-      :message="modalConfig.message"
-      :type="modalConfig.type"
-      :confirm-text="modalConfig.confirmText"
-      :cancel-text="modalConfig.cancelText"
-      :show-cancel="modalConfig.showCancel"
-      :on-confirm="modalConfig.onConfirm"
-      @close="closeModal"
-    />
-    <Toast
-      :is-open="isToastOpen"
-      :message="toastConfig.message"
-      :type="toastConfig.type"
-      :duration="toastConfig.duration"
-      @close="closeToast"
-    />
+    
+    
   </div>
 </template>

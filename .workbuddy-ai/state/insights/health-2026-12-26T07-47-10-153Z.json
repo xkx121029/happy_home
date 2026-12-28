@@ -1,0 +1,59 @@
+{
+  "score": 95,
+  "scoreDelta": null,
+  "warns": [
+    {
+      "id": "secret-hygiene",
+      "name": "凭据卫生（已跟踪文件）",
+      "status": "warn",
+      "detail": "backend/src/config/index.js:12 已知弱默认 JWT 密钥兜底（带启动告警，生产须设 JWT_SECRET）",
+      "findings": [
+        "backend/src/config/index.js:12 已知弱默认 JWT 密钥兜底（带启动告警，生产须设 JWT_SECRET）"
+      ]
+    }
+  ],
+  "openItems": [
+    {
+      "id": "AG-009",
+      "title": "JWT 弱默认密钥兜底（双栈）",
+      "status": "open",
+      "owner": "reviewer",
+      "stage": "审查",
+      "evidence": "backend/src/config/index.js 与 backend/rust/src/config.rs 均以 DEFAULT_JWT_SECRET 兜底并打印启动告警；生产需显式设置 JWT_SECRET",
+      "acceptance": "后续可评估改为「未配置即拒绝启动」；当前由审计 secret-hygiene 持续告警"
+    },
+    {
+      "id": "AG-011",
+      "title": "smoke 登录提醒断言对后端进程运行时长/复用状态敏感",
+      "status": "open",
+      "owner": "qa",
+      "stage": "验证",
+      "evidence": "全新 Rust 后端 + 全新 DB 下多次实测：刚启动后单独跑 smoke 为 132/132 且契约 diff 为零；同一后端运行数分钟或与其它门禁同机连跑时，「GET /notifications (应出现登录提醒)」偶发失败（131/132，契约 diff 仍为零）。CI 中 quality 与 api-contract 为独立 job 与独立进程，不受影响。",
+      "acceptance": "定位后端运行时状态对该断言的影响；agent.mjs 已将契约门禁与构建/发布门禁分离，待根因确认后关闭"
+    }
+  ],
+  "risks": [
+    {
+      "level": "MEDIUM",
+      "title": "凭据卫生存在已知警告",
+      "evidence": "backend/src/config/index.js:12 已知弱默认 JWT 密钥兜底（带启动告警，生产须设 JWT_SECRET）"
+    },
+    {
+      "level": "LOW",
+      "title": "2 项治理缺口待闭环",
+      "evidence": "AG-009 JWT 弱默认密钥兜底（双栈）；AG-011 smoke 登录提醒断言对后端进程运行时长/复用状态敏感"
+    }
+  ],
+  "recommendations": [
+    "每次发布前跑 node scripts/agent.mjs gates --stage release --isolated",
+    "契约验收使用全新后端 + 全新 DB_PATH：node scripts/agent.mjs gates --only smoke",
+    "优先闭环：AG-009 JWT 弱默认密钥兜底（双栈）"
+  ],
+  "reasoning": "融合静态体检、backlog 与历史洞察快照，输出趋势与回潮告警",
+  "meta": {
+    "capability": "health",
+    "mode": "local-heuristic",
+    "model": null,
+    "generatedAt": "2026-12-26T07:47:10.144Z"
+  }
+}

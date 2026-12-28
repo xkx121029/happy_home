@@ -12,7 +12,8 @@ const props = defineProps({ pluginId: String });
 
 const config = usePluginConfig(props.pluginId);
 
-const dismissed = ref(true);
+// SSR 直接输出公告，避免首屏隐藏后挂载再弹出造成布局偏移（CLS）
+const dismissed = ref(false);
 
 onMounted(() => {
   if (!config.text) return;

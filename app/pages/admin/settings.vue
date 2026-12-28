@@ -14,19 +14,16 @@ import {
   RotateCcw, Save, TestTube, RefreshCw, Send, Check, Download, Upload,
   AlertTriangle, Trash2, Search, Server, Clock, X,
 } from 'lucide-vue-next';
-import Modal from '~/components/Modal.vue';
-import Toast from '~/components/Toast.vue';
 import { useModal, useToast } from '~/composables/useModal';
 import { useSiteSettings } from '~/composables/useSiteSettings';
 import { useNotifications } from '~/composables/useNotifications';
-import { useAdminData } from '~/composables/useAdminData';
 import { smtpAPI } from '~/services/api';
+import { resetSessionCaches } from '~/stores/utils/sessionRegistry';
 import { SETTINGS_TABS, CUSTOM_TABS, SETTINGS_DEFAULTS, filterSettings } from '~/config/settings';
 
 definePageMeta({ layout: 'admin' });
 
 const { settings, updateSettings } = useSiteSettings();
-const { posts, comments, ensureLoaded } = useAdminData();
 const { notifications, fetchNotifications, deleteNotification } = useNotifications();
 
 const tabs = [...SETTINGS_TABS, ...CUSTOM_TABS];
@@ -53,9 +50,11 @@ watch(
   { immediate: true }
 );
 
+watch(activeTab, (tab) => {
+  if (tab === 'logs') fetchNotifications({ force: true });
+});
 onMounted(() => {
-  ensureLoaded();
-  fetchNotifications();
+  if (activeTab.value === 'logs') fetchNotifications({ force: true });
 });
 
 const handleChange = (key, value) => {
@@ -111,50 +110,56 @@ const handleTestSmtp = async () => {
 };
 
 const handleExportData = () => {
-  const data = {
-    settings: formData.value,
-    posts: posts.value,
-    exportDate: new Date().toISOString(),
+  const payload = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    settings: filterSettings(formData.value),
   };
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `backup-${new Date().toISOString().split('T')[0]}.json`;
+  a.download = `happyhome-settings-${new Date().toISOString().split('T')[0]}.json`;
+  document.body.appendChild(a);
   a.click();
+  a.remove();
   URL.revokeObjectURL(url);
-  showToast('数据导出成功！', 'success');
+  showToast('站点设置已导出为 JSON', 'success');
 };
 
 const handleImportData = (event) => {
-  const file = event.target.files[0];
+  const input = event.target;
+  const file = input.files?.[0];
+  input.value = '';
   if (!file) return;
 
   const reader = new FileReader();
-  reader.onload = async (e) => {
+  reader.onload = (e) => {
     try {
-      const data = JSON.parse(e.target.result);
-      if (data.settings) {
-        formData.value = data.settings;
-        hasChanges.value = true;
-        showToast('数据导入成功！请保存设置。', 'success');
-      }
+      const parsed = JSON.parse(String(e.target.result));
+      const candidate = parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : parsed;
+      if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) throw new Error('invalid');
+      const allowed = filterSettings(candidate);
+      if (!Object.keys(allowed).length) throw new Error('no settings');
+      formData.value = { ...formData.value, ...allowed };
+      hasChanges.value = true;
+      showToast('设置已载入表单，请确认后点击「保存设置」生效', 'success');
     } catch {
-      showToast('导入失败：文件格式错误', 'error');
+      showToast('导入失败：不是有效的设置备份文件', 'error');
     }
   };
   reader.readAsText(file);
 };
 
-const handleClearAllData = async () => {
+const handleClearLocalCache = async () => {
   const confirmed = await confirm({
-    title: '清除所有数据',
-    message: '警告：这将删除所有数据，包括文章、页面、用户、媒体文件和设置。此操作不可恢复！',
+    title: '清理本地内容缓存',
+    message: '只清理浏览器内存中的列表缓存，不会删除数据库中的文章、用户或设置，也不会退出当前账号。',
+    confirmText: '清理缓存',
   });
   if (confirmed) {
-    localStorage.clear();
-    showToast('数据已清除！', 'success');
-    window.location.reload();
+    resetSessionCaches();
+    showToast('本地内容缓存已清理，数据库内容未受影响', 'success');
   }
 };
 
@@ -183,15 +188,15 @@ const getLogTypeColor = (type) => {
   return chip[tones[type]] || 'bg-surface-2 text-muted';
 };
 
-const { confirm, isOpen: isModalOpen, modalConfig, closeModal } = useModal();
-const { showToast, isOpen: isToastOpen, toastConfig, closeToast } = useToast();
+const { confirm } = useModal();
+const { showToast } = useToast();
 </script>
 
 <template>
-  <div class="p-6">
+  <div class="admin-container">
     <div class="mb-6 flex items-center justify-between flex-wrap gap-4">
       <div>
-        <h1 class="text-2xl font-bold text-fg">设置中心</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-fg">设置中心</h1>
         <p class="text-muted mt-1">管理您网站的所有设置选项</p>
       </div>
       <div class="flex gap-3">
@@ -347,70 +352,39 @@ const { showToast, isOpen: isToastOpen, toastConfig, closeToast } = useToast();
           </div>
 
           <div v-if="activeTab === 'backup'" class="space-y-6">
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div class="p-4 bg-accent/12 rounded-lg">
-                <div class="text-2xl font-bold text-accent">{{ (posts || []).length }}</div>
-                <div class="text-sm text-muted">文章</div>
+            <div class="flex flex-col justify-between gap-4 rounded-xl border border-info/20 bg-info/10 p-5 sm:flex-row sm:items-center">
+              <div>
+                <h3 class="text-sm font-semibold text-fg">站点设置备份与整库备份</h3>
+                <p class="mt-1 text-xs leading-relaxed text-muted">此处仅导出与导入站点设置参数。需要备份完整数据库文件，请前往「数据备份」页创建整库快照。</p>
               </div>
-              <div class="p-4 bg-success/12 rounded-lg">
-                <div class="text-2xl font-bold text-success">{{ (comments || []).length }}</div>
-                <div class="text-sm text-muted">评论</div>
-              </div>
-              <div class="p-4 bg-info/12 rounded-lg">
-                <div class="text-2xl font-bold text-info">{{ (notifications || []).length }}</div>
-                <div class="text-sm text-muted">通知</div>
-              </div>
-              <div class="p-4 bg-warning/14 rounded-lg">
-                <div class="text-2xl font-bold text-warning">1</div>
-                <div class="text-sm text-muted">数据库</div>
-              </div>
+              <NuxtLink to="/admin/system/backup" class="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-surface px-3.5 py-2 text-xs font-medium text-accent shadow-xs hover:bg-surface-2">
+                <Database class="h-3.5 w-3.5" />前往整库备份
+              </NuxtLink>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div class="p-6 border border-line rounded-xl">
-                <div class="flex items-center gap-3 mb-4">
-                  <Download class="w-6 h-6 text-accent" />
-                  <h3 class="text-lg font-semibold text-fg">导出数据</h3>
-                </div>
-                <p class="text-sm text-muted mb-4">将所有网站数据导出为JSON文件，可用于备份或迁移。</p>
-                <button
-                  type="button"
-                  class="w-full px-4 py-2 bg-accent text-accent-fg rounded-lg font-medium hover:bg-accent-700 transition-colors flex items-center justify-center gap-2"
-                  @click="handleExportData"
-                >
-                  <Download class="w-4 h-4" />
-                  导出数据
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div class="rounded-xl border border-line p-5 sm:p-6">
+                <div class="mb-3 flex items-center gap-3"><Download class="h-5 w-5 text-accent" /><h3 class="text-base font-semibold text-fg">导出站点设置</h3></div>
+                <p class="mb-4 text-xs leading-relaxed text-muted">将常规、内容、用户、评论与邮件等表单配置导出为 JSON 文件，便于存档。</p>
+                <button type="button" class="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-fg hover:bg-accent-700" @click="handleExportData">
+                  <Download class="h-4 w-4" />导出设置 JSON
                 </button>
               </div>
 
-              <div class="p-6 border border-line rounded-xl">
-                <div class="flex items-center gap-3 mb-4">
-                  <Upload class="w-6 h-6 text-success" />
-                  <h3 class="text-lg font-semibold text-fg">导入数据</h3>
-                </div>
-                <p class="text-sm text-muted mb-4">从JSON文件导入数据，将覆盖当前设置。</p>
-                <label class="w-full px-4 py-2 bg-success text-success-fg rounded-lg font-medium hover:bg-success transition-colors flex items-center justify-center gap-2 cursor-pointer">
-                  <Upload class="w-4 h-4" />
-                  选择文件
-                  <input type="file" accept=".json" class="hidden" @change="handleImportData" />
+              <div class="rounded-xl border border-line p-5 sm:p-6">
+                <div class="mb-3 flex items-center gap-3"><Upload class="h-5 w-5 text-accent" /><h3 class="text-base font-semibold text-fg">导入站点设置</h3></div>
+                <p class="mb-4 text-xs leading-relaxed text-muted">从 JSON 文件读取设置到当前表单，核对无误后点击页面「保存设置」才会写入数据库。</p>
+                <label class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-surface px-4 py-2 text-sm font-medium text-fg hover:bg-surface-2">
+                  <Upload class="h-4 w-4" />选择 JSON 文件
+                  <input type="file" accept=".json,application/json" class="hidden" @change="handleImportData" />
                 </label>
               </div>
             </div>
 
-            <div class="p-6 bg-danger/12 border border-danger/40 rounded-xl">
-              <div class="flex items-center gap-3 mb-4">
-                <AlertTriangle class="w-6 h-6 text-danger" />
-                <h3 class="text-lg font-semibold text-danger">危险区域</h3>
-              </div>
-              <p class="text-sm text-danger mb-4">以下操作将永久删除数据，请谨慎操作。</p>
-              <button
-                type="button"
-                class="px-4 py-2 bg-danger text-danger-fg rounded-lg font-medium hover:bg-danger transition-colors flex items-center gap-2"
-                @click="handleClearAllData"
-              >
-                <Trash2 class="w-4 h-4" />
-                清除所有数据
-              </button>
+            <div class="rounded-xl border border-line bg-surface-2/40 p-5 sm:p-6">
+              <h3 class="text-sm font-semibold text-fg">本地缓存维护</h3>
+              <p class="mb-4 mt-1 text-xs leading-relaxed text-muted">清理当前浏览器内存中的后台列表缓存（不会删除任何数据库数据，也不会清除登录令牌或主题偏好）。</p>
+              <button type="button" class="rounded-lg border border-line bg-surface px-4 py-2 text-xs font-medium text-fg hover:bg-surface-2" @click="handleClearLocalCache">清理本地内容缓存</button>
             </div>
           </div>
 
@@ -472,7 +446,7 @@ const { showToast, isOpen: isToastOpen, toastConfig, closeToast } = useToast();
                       </span>
                     </div>
                   </div>
-                  <button type="button" class="p-1 text-muted hover:text-danger transition-colors" @click="deleteNotification(log.id)">
+                  <button type="button" class="p-1 text-muted hover:text-danger transition-colors" aria-label="删除这条日志记录" title="删除记录" @click="deleteNotification(log.id)">
                     <X class="w-4 h-4" />
                   </button>
                 </div>
@@ -483,23 +457,7 @@ const { showToast, isOpen: isToastOpen, toastConfig, closeToast } = useToast();
       </div>
     </div>
 
-    <Modal
-      :is-open="isModalOpen"
-      :title="modalConfig.title"
-      :message="modalConfig.message"
-      :type="modalConfig.type"
-      :confirm-text="modalConfig.confirmText"
-      :cancel-text="modalConfig.cancelText"
-      :show-cancel="modalConfig.showCancel"
-      :on-confirm="modalConfig.onConfirm"
-      @close="closeModal"
-    />
-    <Toast
-      :is-open="isToastOpen"
-      :message="toastConfig.message"
-      :type="toastConfig.type"
-      :duration="toastConfig.duration"
-      @close="closeToast"
-    />
+    
+    
   </div>
 </template>

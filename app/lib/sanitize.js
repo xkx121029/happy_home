@@ -1,5 +1,6 @@
 import DOMPurify from 'dompurify';
 import { ALLOWED_TAGS, ALLOWED_ATTR, FORBID_TAGS, FORBID_ATTR } from './sanitizePolicy';
+import { contentToPlainText, looksLikeHtml } from './markdown';
 
 /**
  * HTML / CSS 净化 —— 全站唯一入口。
@@ -60,12 +61,7 @@ export function sanitizeCss(css) {
  * 把富文本内容压成纯文本摘要，用于列表页的 excerpt 展示。
  */
 export function htmlToPlainText(html, maxLength = 0) {
-  if (!html) return '';
-  const text = String(html).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
-  if (maxLength > 0 && text.length > maxLength) {
-    return `${text.slice(0, maxLength)}…`;
-  }
-  return text;
+  return contentToPlainText(html, maxLength);
 }
 
 /**
@@ -77,6 +73,10 @@ export function htmlToPlainText(html, maxLength = 0) {
  */
 export function htmlToLines(html) {
   if (!html) return [];
+  // Markdown 原文按行切分即可，避免把 # / ** 等标记带进 diff 对比
+  if (!looksLikeHtml(html)) {
+    return String(html).split('\n').map((line) => line.trim()).filter(Boolean);
+  }
 
   return String(html)
     .replace(

@@ -1,18 +1,20 @@
 <script setup>
+import { storeToRefs } from 'pinia';
+import { usePagesStore } from '~/stores/pages';
+const pagesStore = usePagesStore();
+const { pages } = storeToRefs(pagesStore);
+const pagesCrud = pagesStore.pagesCrud;
+const ensureLoaded = (options = {}) => Promise.all([pagesStore.ensureLoaded(options)]);
 /**
  * 页面管理列表。
  */
 import { Plus, Search, Edit, Trash2, Eye, FileText } from 'lucide-vue-next';
-import Modal from '~/components/Modal.vue';
-import Toast from '~/components/Toast.vue';
 import { useModal, useToast } from '~/composables/useModal';
-import { useAdminData } from '~/composables/useAdminData';
-
 definePageMeta({ layout: 'admin' });
 
-const { confirm, isOpen: isModalOpen, modalConfig, closeModal } = useModal();
-const { showToast, isOpen: isToastOpen, toastConfig, closeToast } = useToast();
-const { pages, pagesCrud, ensureLoaded } = useAdminData();
+const { confirm } = useModal();
+const { showToast } = useToast();
+
 
 const searchQuery = ref('');
 
@@ -41,16 +43,16 @@ const handlePreviewPage = (page) => {
   if (page.status === 'published') {
     window.open(`/page/${page.slug}`, '_blank');
   } else {
-    window.alert('该页面尚未发布，无法预览。请先发布页面。');
+    showToast('该页面尚未发布，无法预览。请先发布页面。', 'warning');
   }
 };
 </script>
 
 <template>
-  <div class="p-6">
+  <div class="admin-container">
     <div class="flex items-center justify-between mb-6">
       <div>
-        <h1 class="text-2xl font-bold text-fg">页面管理</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-fg">页面管理</h1>
         <p class="text-muted mt-1">管理您网站的所有页面</p>
       </div>
       <NuxtLink
@@ -117,12 +119,16 @@ const handlePreviewPage = (page) => {
               <NuxtLink
                 :to="`/admin/pages/${page.id}/edit`"
                 class="p-2 text-muted hover:text-accent hover:bg-accent/12 rounded-lg transition-colors"
+                :aria-label="`编辑页面 ${page.title}`"
+                :title="`编辑页面 ${page.title}`"
               >
                 <Edit class="w-4 h-4" />
               </NuxtLink>
               <button
                 type="button"
                 class="p-2 text-muted hover:text-danger hover:bg-danger/12 rounded-lg transition-colors"
+                :aria-label="`删除页面 ${page.title}`"
+                :title="`删除页面 ${page.title}`"
                 @click="handleDelete(page)"
               >
                 <Trash2 class="w-4 h-4" />
@@ -137,23 +143,7 @@ const handlePreviewPage = (page) => {
       </div>
     </div>
 
-    <Modal
-      :is-open="isModalOpen"
-      :title="modalConfig.title"
-      :message="modalConfig.message"
-      :type="modalConfig.type"
-      :confirm-text="modalConfig.confirmText"
-      :cancel-text="modalConfig.cancelText"
-      :show-cancel="modalConfig.showCancel"
-      :on-confirm="modalConfig.onConfirm"
-      @close="closeModal"
-    />
-    <Toast
-      :is-open="isToastOpen"
-      :message="toastConfig.message"
-      :type="toastConfig.type"
-      :duration="toastConfig.duration"
-      @close="closeToast"
-    />
+    
+    
   </div>
 </template>

@@ -15,7 +15,7 @@ HappyHome 的后端从「只给本站 SPA 用」改造成了对外开放的 API�
 | 基址 | `http://localhost:3002/api/v1` |
 | 响应格式 | JSON |
 | 认证 | `X-API-Key: hhk_…` 或 `Authorization: Bearer <JWT>` |
-| 版本前缀 | 写在服务端 `server.js` 一处，业务端点全部在 `/api/v1` 下 |
+| 版本前缀 | 写在服务端 `backend/rust/src/main.rs` 一处，业务端点全部在 `/api/v1` 下 |
 
 **刻意不版本化的三个地址**（它们不属于业务 API）：
 

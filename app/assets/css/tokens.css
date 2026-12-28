@@ -1,35 +1,27 @@
 /*
- * 设计变量 —— 全站视觉的唯一真源。
- * Tailwind 只做「变量到工具类」的映射，具体色值不写在组件里。
+ * HappyHome 设计令牌 —— 全站视觉的唯一真源。
  *
- * 语义色一律用「空格分隔的 RGB 三元组」格式，
- * 这样 Tailwind 才能生成 bg-accent/10 这类带透明度的类。
+ * 规则：
+ * 1. 组件只引用语义变量（bg / surface / fg / muted / accent / success ...），不写死色阶类名；
+ * 2. 颜色统一用空格分隔 RGB 三元组，确保 Tailwind 的 bg-accent/12 等透明度修饰符生效；
+ * 3. 圆角、阴影、间距、动效时长与曲线都在这里收口，主题引擎只覆盖其中与换肤相关的变量。
  */
 
 :root {
   color-scheme: light;
 
-  /* 暖纸：亮色基底不是纯白，第一眼就能与通用 SaaS 模板区分开 */
   --c-bg: 250 247 242;
   --c-surface: 255 253 250;
   --c-surface-2: 244 239 232;
+  --c-surface-3: 232 227 220;
 
   --c-fg: 28 24 20;
-  --c-muted: 116 106 97;
+  --c-muted: 110 100 91;
   --c-border: 226 218 208;
+  --c-border-strong: 201 190 178;
+  --c-scrim: 24 19 14;
 
-  /*
-   * 单一强调色：赭石。
-   *
-   * 这几个值不是随手取的，是 src/theme/apply.js 的 fitAccent 对 #B4552C
-   * 推导出来的结果。fitAccent 会逐档调整明度，直到强调色在它承担的**每一处**
-   * 用法上都达到 4.5:1：按钮底/字、卡片面上的强调文字、bg-accent-50、
-   * bg-accent-100、bg-accent/12 徽标。
-   *
-   * 之前这里写的是未经校验的手填值（180 85 44），于是「没有选主题」时的
-   * 默认外观反而不如「选了任意主题」达标 —— bg-accent/12 上的强调文字只有
-   * 4.13:1。默认态和主题态必须是同一套值。
-   */
+  /* 强调色与 theme/apply.js 默认 fitAccent 结果一致，所有承担文本的用法 >= 4.5:1 */
   --c-accent: 155 73 38;
   --c-accent-fg: 255 252 249;
   --c-accent-50: 248 242 240;
@@ -37,84 +29,96 @@
   --c-accent-200: 225 200 190;
   --c-accent-700: 121 57 30;
 
-  /*
-   * 语义色刻意降饱和：高饱和的 #10B981 / #3B82F6 与紫蓝渐变同源，
-   * 是 AI 生成观感的另一半来源。
-   *
-   * warning 的明度是刻意压深的：琥珀色天生偏亮，原来的 169 118 27
-   * 在白底上只有 3.91:1、在自己的 14% 淡底上只有 3.32:1，
-   * 配白字也只有 3.88:1 —— 三条都不达标。
-   */
   --c-success: 47 107 79;
   --c-warning: 126 89 21;
   --c-danger: 168 58 42;
   --c-info: 53 88 107;
-
-  /*
-   * 语义色上的前景色。
-   *
-   * 实心语义底（bg-success / bg-danger …）上必须用这个而不是 text-white：
-   * 语义色在暗色模式下会整体提亮，白字落在提亮后的绿/黄上只有 2:1 左右，
-   * 等于读不清。和 accent-fg 一样，明暗两侧各取一次相反极性。
-   */
   --c-success-fg: 255 252 249;
   --c-warning-fg: 255 252 249;
   --c-danger-fg: 255 252 249;
   --c-info-fg: 255 252 249;
 
-  /* 动效曲线：入场统一用 entry，禁用 ease-in */
-  --ease-entry: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-exit: cubic-bezier(0.77, 0, 0.175, 1);
+  /* 4px 基础间距网格 */
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.25rem;
+  --sp-6: 1.5rem;
+  --sp-8: 2rem;
+  --sp-10: 2.5rem;
+  --sp-12: 3rem;
+  --sp-16: 4rem;
 
-  /*
-   * 圆角与字体也走变量。
-   *
-   * 这两个维度与明暗无关，所以只在这里给一份默认值；主题页切换时
-   * 由注入的样式表覆盖。它们必须覆盖到 3xl —— 只改 sm~xl 的话，
-   * 全站少量 rounded-2xl / rounded-3xl 会回落到 Tailwind 内置值，
-   * 出现「大部分圆角变了、几个没变」的割裂感。
-   */
+  /* 圆角 */
+  --r-xs: 6px;
   --r-sm: 8px;
   --r: 10px;
   --r-md: 10px;
   --r-lg: 12px;
-  --r-xl: 14px;
-  --r-2xl: 18px;
+  --r-xl: 16px;
+  --r-2xl: 20px;
   --r-3xl: 24px;
 
+  /* 多层柔和阴影 */
+  --shadow-xs: 0 1px 2px rgb(28 24 20 / 0.045);
+  --shadow-sm: 0 1px 2px rgb(28 24 20 / 0.05), 0 2px 6px -2px rgb(28 24 20 / 0.06);
+  --shadow-md: 0 6px 20px -6px rgb(28 24 20 / 0.11), 0 2px 6px -2px rgb(28 24 20 / 0.06);
+  --shadow-lg: 0 18px 44px -14px rgb(28 24 20 / 0.18), 0 4px 12px -6px rgb(28 24 20 / 0.08);
+  --shadow-xl: 0 28px 70px -20px rgb(28 24 20 / 0.24), 0 8px 24px -12px rgb(28 24 20 / 0.12);
+
+  /* 动效曲线与时长（只动 transform 与 opacity） */
+  --ease-entry: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --duration-slow: 280ms;
+
+  /* 纯系统字体栈，零外部字体请求 */
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang SC',
     'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
+
+  --container-public: 76rem;
+  --container-reading: 46rem;
+  --container-admin: 100rem;
 }
 
 html[data-theme='dark'] {
   color-scheme: dark;
 
-  /* 暗色不是蓝黑：偏棕的暖炭，而不是模板默认的 #0F172A */
   --c-bg: 22 19 15;
   --c-surface: 30 26 21;
   --c-surface-2: 39 34 28;
+  --c-surface-3: 49 43 35;
 
   --c-fg: 242 236 228;
-  --c-muted: 167 156 144;
-  --c-border: 51 44 36;
+  --c-muted: 171 160 147;
+  --c-border: 53 46 38;
+  --c-border-strong: 78 68 56;
+  --c-scrim: 6 5 4;
 
-  /* 暗色下提高强调色明度，否则赭石会糊在暖炭背景里。
-     同样来自 fitAccent 的推导结果。 */
-  --c-accent: 220 144 111;
+  --c-accent: 224 148 115;
   --c-accent-fg: 26 23 18;
   --c-accent-50: 50 37 28;
   --c-accent-100: 73 52 40;
   --c-accent-200: 113 77 59;
-  --c-accent-700: 230 175 151;
+  --c-accent-700: 234 179 155;
 
-  --c-success: 92 168 128;
-  --c-warning: 208 160 66;
-  /* 提亮到 220 128 113：原来的 214 106 88 在自己的 12% 淡底上只有 3.88:1 */
-  --c-danger: 220 128 113;
-  --c-info: 118 166 194;
+  --c-success: 104 176 136;
+  --c-warning: 214 168 76;
+  --c-danger: 226 134 118;
+  --c-info: 124 172 200;
 
-  --c-success-fg: 26 23 18;
+  --c-success-fg: 20 24 20;
   --c-warning-fg: 26 23 18;
   --c-danger-fg: 26 23 18;
-  --c-info-fg: 26 23 18;
+  --c-info-fg: 18 24 28;
+
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.32), 0 2px 8px -2px rgb(0 0 0 / 0.24);
+  --shadow-md: 0 10px 26px -8px rgb(0 0 0 / 0.5), 0 2px 8px -2px rgb(0 0 0 / 0.3);
+  --shadow-lg: 0 24px 56px -16px rgb(0 0 0 / 0.62), 0 6px 16px -8px rgb(0 0 0 / 0.4);
+  --shadow-xl: 0 32px 80px -20px rgb(0 0 0 / 0.72), 0 10px 28px -12px rgb(0 0 0 / 0.5);
 }
